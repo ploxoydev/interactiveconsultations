@@ -1,0 +1,67 @@
+{
+  "us_withholding": {
+    "base_rate": {
+      "value": 0.30,
+      "description": "Базовая ставка налога у источника на дивиденды для нерезидента США без W-8BEN",
+      "source_note": "IRC Section 1441",
+      "last_verified": "2026-11-01"
+    },
+    "treaty_rate_kz": {
+      "value": 0.15,
+      "description": "Льготная ставка по соглашению США–Казахстан для физлица-портфельного инвестора с W-8BEN",
+      "source_note": "Соглашение между США и РК об избежании двойного налогообложения, статья 10",
+      "last_verified": "2026-11-01"
+    },
+    "capital_gains_nonresident": {
+      "value": 0,
+      "description": "Прирост капитала от продажи акций обычно не облагается у источника для нерезидента",
+      "source_note": "IRC, нерезидент не платит US capital gains tax на акции",
+      "last_verified": "2026-11-01"
+    },
+    "bond_coupon_nonresident": {
+      "value": 0,
+      "description": "Купоны по US Treasuries и большинству облигаций обычно не облагаются у источника для нерезидента",
+      "source_note": "Portfolio interest exemption, IRC Section 871(h)",
+      "last_verified": "2026-11-01"
+    }
+  },
+  "kz_tax": {
+    "dividend_rate_base": {
+      "value": 0.05,
+      "description": "Ставка ИПН на дивиденды в пределах крупного годового порога (для большинства розничных инвесторов)",
+      "source_note": "Налоговый кодекс РК с 2026 года, прогрессивная шкала",
+      "last_verified": "2026-11-01"
+    },
+    "dividend_rate_elevated": {
+      "value": 0.15,
+      "description": "Ставка ИПН на дивиденды сверх порога",
+      "source_note": "Налоговый кодекс РК с 2026 года, прогрессивная шкала",
+      "last_verified": "2026-11-01"
+    },
+    "capital_gains_rate_base": {
+      "value": 0.10,
+      "description": "Ставка ИПН на прирост капитала от продажи иностранных ценных бумаг (базовая)",
+      "source_note": "НК РК с 2026, прогрессивная шкала ИПН",
+      "last_verified": "2026-11-01"
+    },
+    "capital_gains_rate_elevated": {
+      "value": 0.15,
+      "description": "Ставка ИПН на прирост капитала (повышенная ступень прогрессии)",
+      "source_note": "НК РК с 2026, прогрессивная шкала ИПН",
+      "last_verified": "2026-11-01"
+    },
+    "foreign_tax_credit": {
+      "value": true,
+      "description": "Механизм зачёта иностранного налога предусмотрен — чтобы не платить дважды",
+      "source_note": "НК РК, статьи о зачёте иностранного налога",
+      "last_verified": "2026-11-01"
+    }
+  },
+  "default_usd_kzt_rate": {
+    "value": 480,
+    "description": "Курс USD/KZT по умолчанию (клиент может ввести свой)",
+    "source_note": "Приблизительный рыночный курс",
+    "last_verified": "2026-11-01"
+  },
+  "disclaimer": "Ставки указаны ориентировочно. Уточняйте у квалифицированного налогового консультанта. Не является налоговой консультацией."
+}

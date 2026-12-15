@@ -1,0 +1,116 @@
+{
+  "portfolio_presets": {
+    "conservative": {
+      "name": "Консервативный",
+      "description": "Упор на сохранение капитала",
+      "allocations": [
+        { "asset_class": "equity_etf", "label": "Широкий ETF (VOO/VTI)", "weight": 0.30, "symbol": "VOO" },
+        { "asset_class": "individual_stock", "label": "Дивидендные акции", "weight": 0.10, "symbol": "JNJ" },
+        { "asset_class": "bonds", "label": "Облигации (TLT/IEF)", "weight": 0.35, "symbol": "TLT" },
+        { "asset_class": "gold", "label": "Золото (GLD)", "weight": 0.15, "symbol": "GLD" },
+        { "asset_class": "cash", "label": "Кэш / Money market", "weight": 0.10, "symbol": "SHY" }
+      ]
+    },
+    "balanced_60_40": {
+      "name": "Классика 60/40",
+      "description": "Баланс роста и защиты",
+      "allocations": [
+        { "asset_class": "equity_etf", "label": "Широкий ETF (SPY/VOO)", "weight": 0.45, "symbol": "SPY" },
+        { "asset_class": "individual_stock", "label": "Отдельные акции", "weight": 0.15, "symbol": "AAPL" },
+        { "asset_class": "bonds", "label": "Облигации (TLT)", "weight": 0.25, "symbol": "TLT" },
+        { "asset_class": "gold", "label": "Золото (GLD)", "weight": 0.10, "symbol": "GLD" },
+        { "asset_class": "cash", "label": "Кэш", "weight": 0.05, "symbol": "SHY" }
+      ]
+    },
+    "aggressive": {
+      "name": "Агрессивный",
+      "description": "Максимальный рост, высокий риск",
+      "allocations": [
+        { "asset_class": "equity_etf", "label": "Широкий ETF (QQQ)", "weight": 0.50, "symbol": "QQQ" },
+        { "asset_class": "individual_stock", "label": "Акции роста", "weight": 0.30, "symbol": "NVDA" },
+        { "asset_class": "bonds", "label": "Облигации", "weight": 0.10, "symbol": "IEF" },
+        { "asset_class": "gold", "label": "Золото", "weight": 0.05, "symbol": "GLD" },
+        { "asset_class": "cash", "label": "Кэш", "weight": 0.05, "symbol": "SHY" }
+      ]
+    }
+  },
+  "crash_scenarios": [
+    {
+      "id": "covid-2020",
+      "name": "COVID-обвал 2020",
+      "description": "Самое быстрое падение в истории (≈34% за месяц) и самое быстрое восстановление (≈5 месяцев)",
+      "index_symbol": "SPY",
+      "approximate_peak_date": "2020-02-19",
+      "approximate_trough_date": "2020-03-23",
+      "approximate_drawdown_pct": -34,
+      "headlines": [
+        "Мировые рынки рухнули на фоне пандемии",
+        "ВОЗ объявила пандемию COVID-19",
+        "Торги приостановлены — сработали автоматические выключатели",
+        "Нефть упала ниже нуля впервые в истории"
+      ]
+    },
+    {
+      "id": "tariff-2025",
+      "name": "Тарифная просадка 2025",
+      "description": "Падение ≈19% на фоне торговых войн и тарифных угроз, быстрое восстановление",
+      "index_symbol": "SPY",
+      "approximate_peak_date": "2025-02-19",
+      "approximate_trough_date": "2025-04-08",
+      "approximate_drawdown_pct": -19,
+      "headlines": [
+        "Новые тарифы на импорт вызвали распродажу",
+        "Торговая война обострилась — рынки в красной зоне",
+        "Инвесторы бегут в облигации и золото",
+        "Аналитики предупреждают о рецессии"
+      ]
+    },
+    {
+      "id": "financial-crisis-2008",
+      "name": "Финансовый кризис 2008",
+      "description": "Падение ≈57%, дно за ≈1.5 года, восстановление ≈4 года",
+      "index_symbol": "SPY",
+      "approximate_peak_date": "2007-10-09",
+      "approximate_trough_date": "2009-03-09",
+      "approximate_drawdown_pct": -57,
+      "headlines": [
+        "Lehman Brothers объявил о банкротстве",
+        "Крупнейший обвал со времён Великой депрессии",
+        "Правительство спасает банки — миллиарды долларов помощи",
+        "Безработица достигла 10%"
+      ]
+    },
+    {
+      "id": "rate-hike-2022",
+      "name": "Ставки и инфляция 2022",
+      "description": "Падение ≈25%. Акции и облигации падали вместе — 60/40 не защитил",
+      "index_symbol": "SPY",
+      "approximate_peak_date": "2022-01-03",
+      "approximate_trough_date": "2022-10-12",
+      "approximate_drawdown_pct": -25,
+      "headlines": [
+        "ФРС повышает ставку — самый агрессивный цикл за 40 лет",
+        "Инфляция достигла 9% — рекорд за десятилетия",
+        "Облигации падают вместе с акциями — нет убежища",
+        "Технологические компании теряют триллионы"
+      ]
+    }
+  ],
+  "tracked_symbols": {
+    "etf_broad": ["SPY", "VOO", "QQQ", "IWM", "VTI"],
+    "etf_sector": ["XLF", "XLE", "XLK", "XLV"],
+    "etf_leveraged": ["SPXL", "SOXL", "TQQQ"],
+    "etf_income": ["SPYI", "QQQI", "JEPI", "JEPQ", "DIVO"],
+    "etf_bonds": ["TLT", "IEF", "SHY", "SGOV"],
+    "etf_gold": ["GLD", "IAU", "SLV"],
+    "etf_inverse": ["SH", "SDS", "PSQ"],
+    "stocks_growth": ["AAPL", "NVDA", "AMZN"],
+    "stocks_value": ["BRK-B", "C", "F"],
+    "stocks_dividend": ["JNJ", "KO", "O"]
+  },
+  "default_comparison_pairs": [
+    { "module": "t1-m02", "widget": "compare-stocks", "symbols": ["AAPL", "NVDA", "AMZN"] },
+    { "module": "t1-m02", "widget": "compare-stocks", "symbols": ["JNJ", "KO", "O"] },
+    { "module": "t1-m02", "widget": "compare-stocks", "symbols": ["BRK-B", "C", "F"] }
+  ]
+}

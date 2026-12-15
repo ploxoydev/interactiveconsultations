@@ -1,0 +1,4 @@
+User-Agent: *
+Disallow: /
+
+# Paid content — no indexing
