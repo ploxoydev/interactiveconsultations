@@ -122,6 +122,10 @@ export function HostPanel({ sessionId }: { sessionId: string }) {
   autoFollowRef.current = autoFollow;
 
   const [selectedTopicId, setSelectedTopicId] = useState<string>('topic_1');
+  const selectedTopicIdRef = useRef<string>('topic_1');
+  selectedTopicIdRef.current = selectedTopicId;
+  const lastHostNavigateAtRef = useRef<number>(0);
+  const lastClientPosTsRef = useRef<number>(0);
   const topicConfig = TOPIC_CONFIGS[selectedTopicId] || TOPIC_CONFIGS['topic_1'];
   const currentModules = topicConfig.modules;
 
@@ -157,6 +161,26 @@ export function HostPanel({ sessionId }: { sessionId: string }) {
     });
   }, [topicConfig.topicSlug]);
 
+  const syncHostToClientPosition = useCallback((mSlug: string, bIdx: number) => {
+    if (!mSlug) return;
+    const activeCfg = TOPIC_CONFIGS[selectedTopicIdRef.current] || TOPIC_CONFIGS['topic_1'];
+    const mIdx = activeCfg.modules.findIndex((m) => m.slug === mSlug);
+    if (mIdx !== -1) {
+      setCurrentModuleIdx(mIdx);
+      setCurrentBlockIdx(bIdx);
+      return;
+    }
+    for (const [tKey, cfg] of Object.entries(TOPIC_CONFIGS)) {
+      const altIdx = cfg.modules.findIndex((m) => m.slug === mSlug);
+      if (altIdx !== -1) {
+        setSelectedTopicId(tKey);
+        setCurrentModuleIdx(altIdx);
+        setCurrentBlockIdx(bIdx);
+        break;
+      }
+    }
+  }, []);
+
   const handleEvent = useCallback((event: RealtimeEvent) => {
     setEventLog((prev) => [...prev.slice(-99), event]);
 
@@ -171,25 +195,16 @@ export function HostPanel({ sessionId }: { sessionId: string }) {
           if (event.payload.blockId) next.blockId = String(event.payload.blockId);
           if (event.payload.title) next.blockTitle = String(event.payload.title);
 
-          // Auto-follow: sync host's central slide viewer to client position (even across topics)
-          if (autoFollowRef.current && (event.type === 'client_block' || event.type === 'client_connected')) {
+          if (event.timestamp && event.timestamp > lastClientPosTsRef.current) {
+            lastClientPosTsRef.current = event.timestamp;
+          }
+
+          // Auto-follow: sync host's central slide viewer to client position (blocks & modules, even across topics)
+          const withinHostCooldown = Date.now() - lastHostNavigateAtRef.current < 2000;
+          if (autoFollowRef.current && !withinHostCooldown) {
             const mSlug = String(event.payload.moduleSlug || '');
             const bIdx = typeof event.payload.blockIndex === 'number' ? event.payload.blockIndex : 0;
-            const mIdx = currentModules.findIndex((m) => m.slug === mSlug);
-            if (mIdx !== -1) {
-              setCurrentModuleIdx(mIdx);
-              setCurrentBlockIdx(bIdx);
-            } else if (mSlug) {
-              for (const [tKey, cfg] of Object.entries(TOPIC_CONFIGS)) {
-                const altIdx = cfg.modules.findIndex((m) => m.slug === mSlug);
-                if (altIdx !== -1) {
-                  setSelectedTopicId(tKey);
-                  setCurrentModuleIdx(altIdx);
-                  setCurrentBlockIdx(bIdx);
-                  break;
-                }
-              }
-            }
+            syncHostToClientPosition(mSlug, bIdx);
           }
         } else if (event.type === 'client_quiz') {
           next.latestQuiz = {
@@ -251,7 +266,7 @@ export function HostPanel({ sessionId }: { sessionId: string }) {
         portfolioScenario: event.payload.portfolioScenario as WorkspaceSharedState['portfolioScenario'],
       }));
     }
-  }, [currentModules]);
+  }, [syncHostToClientPosition]);
 
   const [collabMode, setCollabMode] = useState<CollaborationMode>('presenter');
   const [workspace, setWorkspace] = useState<WorkspaceSharedState>(DEFAULT_WORKSPACE_STATE);
@@ -262,19 +277,46 @@ export function HostPanel({ sessionId }: { sessionId: string }) {
     onEvent: handleEvent,
   });
 
-  // Sync session topic & workspace snapshot if available
+  // Sync session topic, workspace & catch-up clientPosition snapshot if SSE missed an update
+  const initialTopicAppliedRef = useRef(false);
   useEffect(() => {
-    if (session?.topic_id && TOPIC_CONFIGS[session.topic_id] && session.topic_id !== selectedTopicId) {
+    if (!session) return;
+    if (!initialTopicAppliedRef.current && session.topic_id && TOPIC_CONFIGS[session.topic_id]) {
+      initialTopicAppliedRef.current = true;
       setSelectedTopicId(session.topic_id);
     }
-    if (session?.mode) {
+    if (session.mode) {
       setCollabMode(session.mode);
     }
-    const ws = session?.state?.workspace as WorkspaceSharedState | undefined;
+    const ws = session.state?.workspace as WorkspaceSharedState | undefined;
     if (ws) {
       setWorkspace({ ...DEFAULT_WORKSPACE_STATE, ...ws });
     }
-  }, [session?.topic_id, session?.mode, session?.state, selectedTopicId]);
+    const cp = session.state?.clientPosition as {
+      moduleSlug?: string;
+      moduleTitle?: string;
+      blockIndex?: number;
+      blockId?: string;
+      title?: string;
+      timestamp?: number;
+    } | undefined;
+    if (cp && cp.moduleSlug && typeof cp.timestamp === 'number' && cp.timestamp > lastClientPosTsRef.current) {
+      lastClientPosTsRef.current = cp.timestamp;
+      setClientState((prev) => ({
+        ...prev,
+        moduleSlug: cp.moduleSlug,
+        moduleTitle: cp.moduleTitle ?? prev.moduleTitle,
+        blockIndex: typeof cp.blockIndex === 'number' ? cp.blockIndex : prev.blockIndex,
+        blockId: cp.blockId ?? prev.blockId,
+        blockTitle: cp.title ?? prev.blockTitle,
+        lastActive: cp.timestamp,
+      }));
+      const withinHostCooldown = Date.now() - lastHostNavigateAtRef.current < 2000;
+      if (autoFollowRef.current && !withinHostCooldown) {
+        syncHostToClientPosition(cp.moduleSlug, typeof cp.blockIndex === 'number' ? cp.blockIndex : 0);
+      }
+    }
+  }, [session, syncHostToClientPosition]);
 
   const currentModule = currentModules[currentModuleIdx] || currentModules[0];
   const moduleContent = useMemo(() => {
@@ -292,19 +334,19 @@ export function HostPanel({ sessionId }: { sessionId: string }) {
   // Send navigation event to client
   const goToBlock = useCallback(
     async (moduleIdx: number, blockIdx: number) => {
+      lastHostNavigateAtRef.current = Date.now();
       setCurrentModuleIdx(moduleIdx);
       setCurrentBlockIdx(blockIdx);
       const mod = currentModules[moduleIdx];
+      if (!mod) return;
       const content = getModuleContentSync(topicConfig.topicSlug, mod.slug);
       const block = content?.blocks[blockIdx];
-      if (mod && block) {
-        await sendEvent('navigate', {
-          moduleId: mod.id,
-          moduleSlug: mod.slug,
-          blockId: block.id,
-          blockIndex: blockIdx,
-        });
-      }
+      await sendEvent('navigate', {
+        moduleId: mod.id,
+        moduleSlug: mod.slug,
+        blockId: block?.id ?? '',
+        blockIndex: blockIdx,
+      });
     },
     [sendEvent, currentModules, topicConfig.topicSlug]
   );
@@ -330,18 +372,15 @@ export function HostPanel({ sessionId }: { sessionId: string }) {
     }
   }, [currentBlockIdx, currentModuleIdx, goToBlock, topicConfig.topicSlug, currentModules]);
 
-  // Sync to client's current location
+  // Sync to client's current location (works across modules & topics)
   const jumpToClientLocation = useCallback(() => {
     if (clientState.moduleSlug) {
-      const mIdx = currentModules.findIndex(m => m.slug === clientState.moduleSlug);
-      if (mIdx !== -1) {
-        setCurrentModuleIdx(mIdx);
-        if (typeof clientState.blockIndex === 'number') {
-          setCurrentBlockIdx(clientState.blockIndex);
-        }
-      }
+      syncHostToClientPosition(
+        clientState.moduleSlug,
+        typeof clientState.blockIndex === 'number' ? clientState.blockIndex : 0
+      );
     }
-  }, [clientState.moduleSlug, clientState.blockIndex, currentModules]);
+  }, [clientState.moduleSlug, clientState.blockIndex, syncHostToClientPosition]);
 
   // Force push host location to client
   const pullClientToHost = useCallback(() => {
@@ -419,7 +458,16 @@ export function HostPanel({ sessionId }: { sessionId: string }) {
               Войти как клиент
             </a>
             <button
-              onClick={() => setAutoFollow((prev) => !prev)}
+              onClick={() => {
+                const next = !autoFollow;
+                setAutoFollow(next);
+                if (next && clientState.moduleSlug) {
+                  syncHostToClientPosition(
+                    clientState.moduleSlug,
+                    typeof clientState.blockIndex === 'number' ? clientState.blockIndex : 0
+                  );
+                }
+              }}
               className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg transition-all font-medium ${
                 autoFollow
                   ? 'bg-purple-600/30 text-purple-200 border border-purple-500/50 shadow-sm shadow-purple-900/30'

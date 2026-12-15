@@ -227,12 +227,35 @@ export function broadcastEvent(sessionId: string, event: RealtimeEvent): void {
       currentWs.whiteboardStrokes = event.payload.whiteboardStrokes as WorkspaceSharedState['whiteboardStrokes'];
     }
 
-    session.state = {
+    const nextState: Record<string, unknown> = {
       ...session.state,
       workspace: currentWs,
       lastEvent: event,
       [`client_${event.type}`]: event.payload,
     };
+
+    if (
+      event.actor === 'client' &&
+      (event.type === 'client_block' || event.type === 'client_connected' || event.type === 'client_heartbeat')
+    ) {
+      nextState.clientPosition = {
+        moduleSlug: event.payload.moduleSlug,
+        moduleTitle: event.payload.moduleTitle,
+        blockIndex: event.payload.blockIndex,
+        blockId: event.payload.blockId,
+        title: event.payload.title,
+        timestamp: event.timestamp,
+      };
+    }
+
+    if (event.type === 'navigate') {
+      nextState.hostNavigate = {
+        ...event.payload,
+        timestamp: event.timestamp,
+      };
+    }
+
+    session.state = nextState;
     persistSessions();
   }
 

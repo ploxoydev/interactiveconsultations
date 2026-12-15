@@ -51,6 +51,21 @@ export function ModuleView({
   const [currentBlockId, setCurrentBlockId] = useState<string>(content.blocks[0]?.id || '');
   const [isLocked, setIsLocked] = useState<boolean>(false);
 
+  // Restore target block index when navigated across modules by host
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem('alpha_live_target_block');
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as { moduleSlug?: string; blockIndex?: number };
+      if (parsed.moduleSlug === moduleSlug && typeof parsed.blockIndex === 'number') {
+        setExternalBlockIndex(parsed.blockIndex);
+        sessionStorage.removeItem('alpha_live_target_block');
+      }
+    } catch {
+      // ignore
+    }
+  }, [moduleSlug]);
+
   const sendEvent = useCallback(
     async (type: RealtimeEventType, payload: Record<string, unknown>) => {
       if (!sessionId) return;
@@ -119,6 +134,7 @@ export function ModuleView({
         {sessionId && (
           <ClientSync
             sessionId={sessionId}
+            topicSlug={topicSlug}
             moduleSlug={moduleSlug}
             moduleTitle={moduleTitle}
             currentBlockIndex={currentBlockIndex}

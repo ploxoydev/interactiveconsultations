@@ -101,6 +101,40 @@ export function useSession({
     };
   }, [sessionId, role, onConnectionChange]);
 
+  // Sync session snapshot on visibility return & periodic fallback (guards against proxy SSE stalls)
+  useEffect(() => {
+    let active = true;
+
+    async function syncSnapshot() {
+      if (!active || typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      try {
+        const res = await fetch(`/api/sessions/${sessionId}`, { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (active && data.session) {
+          setSession(data.session);
+        }
+      } catch {
+        // ignore network hiccup
+      }
+    }
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void syncSnapshot();
+      }
+    };
+
+    document.addEventListener('visibilitychange', onVisibility);
+    const pollInterval = setInterval(syncSnapshot, 4000);
+
+    return () => {
+      active = false;
+      document.removeEventListener('visibilitychange', onVisibility);
+      clearInterval(pollInterval);
+    };
+  }, [sessionId]);
+
   // Send event
   const sendEvent = useCallback(
     async (type: RealtimeEventType, payload: Record<string, unknown>) => {

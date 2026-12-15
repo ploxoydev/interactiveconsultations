@@ -3,7 +3,8 @@
 /**
  * ClientSync — manages client SSE connection and synchronization with host.
  */
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
+import { useRouter } from 'next/navigation';
 import { useSession } from '@/lib/realtime/use-session';
 import { DEFAULT_WORKSPACE_STATE } from '@/lib/realtime/workspace-defaults';
 import { SharedWorkspacePanel } from '@/components/session/shared-workspace-panel';
@@ -12,6 +13,7 @@ import { Radio, WifiOff, Lock, Unlock, Layers, X } from 'lucide-react';
 
 interface ClientSyncProps {
   sessionId: string;
+  topicSlug: string;
   moduleSlug: string;
   moduleTitle?: string;
   currentBlockIndex: number;
@@ -29,6 +31,7 @@ const MODE_LABELS: Record<CollaborationMode, string> = {
 
 export function ClientSync({
   sessionId,
+  topicSlug,
   moduleSlug,
   moduleTitle,
   currentBlockIndex,
@@ -37,19 +40,52 @@ export function ClientSync({
   onNavigate,
   onLockChange,
 }: ClientSyncProps) {
+  const router = useRouter();
   const [locked, setLocked] = useState(false);
   const [mode, setMode] = useState<CollaborationMode>('presenter');
+  const modeRef = useRef<CollaborationMode>('presenter');
+  modeRef.current = mode;
+  const lastNavigateTsRef = useRef<number>(0);
   const [workspace, setWorkspace] = useState<WorkspaceSharedState>(DEFAULT_WORKSPACE_STATE);
   const [drawerOpen, setDrawerOpen] = useState(false);
+
+  const applyHostNavigate = useCallback(
+    (payload: Record<string, unknown>, ts?: number) => {
+      if (modeRef.current === 'independent') return;
+      if (ts && ts <= lastNavigateTsRef.current) return;
+      if (ts) lastNavigateTsRef.current = ts;
+
+      const targetModuleSlug = payload.moduleSlug ? String(payload.moduleSlug) : undefined;
+      const blockIndex = typeof payload.blockIndex === 'number' ? payload.blockIndex : undefined;
+
+      if (targetModuleSlug && targetModuleSlug !== moduleSlug) {
+        try {
+          sessionStorage.setItem(
+            'alpha_live_target_block',
+            JSON.stringify({
+              moduleSlug: targetModuleSlug,
+              blockIndex: blockIndex ?? 0,
+            })
+          );
+        } catch {
+          // ignore
+        }
+        router.push(`/app/${topicSlug}/${targetModuleSlug}?session=${sessionId}`);
+        return;
+      }
+
+      if (typeof blockIndex === 'number') {
+        onNavigate(blockIndex);
+      }
+    },
+    [moduleSlug, onNavigate, router, sessionId, topicSlug]
+  );
 
   const handleEvent = useCallback(
     (event: RealtimeEvent) => {
       switch (event.type) {
         case 'navigate': {
-          const blockIndex = event.payload.blockIndex as number | undefined;
-          if (typeof blockIndex === 'number' && mode !== 'independent') {
-            onNavigate(blockIndex);
-          }
+          applyHostNavigate(event.payload, event.timestamp);
           break;
         }
         case 'lock_navigation':
@@ -126,41 +162,58 @@ export function ClientSync({
     onEvent: handleEvent,
   });
 
-  // Hydrate initial workspace & mode when SSE sends session snapshot
+  // Hydrate initial workspace, mode & catch-up host navigation from session snapshot
   useEffect(() => {
     if (!session) return;
     if (session.mode) setMode(session.mode);
     const ws = session.state?.workspace as WorkspaceSharedState | undefined;
     if (ws) setWorkspace({ ...DEFAULT_WORKSPACE_STATE, ...ws });
-  }, [session]);
-
-  // Notify host that client connected or changed block
-  useEffect(() => {
-    if (connected) {
-      sendEvent('client_block', {
-        moduleSlug,
-        moduleTitle,
-        blockIndex: currentBlockIndex,
-        blockId: currentBlockId,
-        title: currentBlockTitle,
-      });
+    const hostNav = session.state?.hostNavigate as Record<string, unknown> | undefined;
+    if (hostNav && typeof hostNav.timestamp === 'number' && hostNav.timestamp > lastNavigateTsRef.current) {
+      // Only follow snapshot hostNavigate if it happened after we opened this page
+      if (hostNav.timestamp > pageOpenedAtRef.current) {
+        applyHostNavigate(hostNav, hostNav.timestamp);
+      }
     }
+  }, [session, applyHostNavigate]);
+
+  const pageOpenedAtRef = useRef<number>(Date.now());
+
+  // Notify host immediately on mount/connect/block change (even before SSE finished connecting, via POST)
+  useEffect(() => {
+    void sendEvent('client_block', {
+      moduleSlug,
+      moduleTitle,
+      blockIndex: currentBlockIndex,
+      blockId: currentBlockId,
+      title: currentBlockTitle,
+    });
   }, [connected, moduleSlug, moduleTitle, currentBlockIndex, currentBlockId, currentBlockTitle, sendEvent]);
 
-  // Periodic heartbeat
+  // Periodic heartbeat + immediate refresh when tab becomes visible
   useEffect(() => {
-    if (!connected) return;
-    const interval = setInterval(() => {
-      sendEvent('client_heartbeat', {
+    const sendHeartbeat = () => {
+      void sendEvent('client_heartbeat', {
         moduleSlug,
         moduleTitle,
         blockIndex: currentBlockIndex,
         blockId: currentBlockId,
         title: currentBlockTitle,
       });
-    }, 10000);
-    return () => clearInterval(interval);
-  }, [connected, moduleSlug, moduleTitle, currentBlockIndex, currentBlockId, currentBlockTitle, sendEvent]);
+    };
+
+    const interval = setInterval(sendHeartbeat, 8000);
+    const onVis = () => {
+      if (document.visibilityState === 'visible') {
+        sendHeartbeat();
+      }
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [moduleSlug, moduleTitle, currentBlockIndex, currentBlockId, currentBlockTitle, sendEvent]);
 
   return (
     <>
