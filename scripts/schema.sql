@@ -10,7 +10,7 @@ CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 -- ============================================================
 -- PROFILES
 -- ============================================================
-CREATE TABLE profiles (
+CREATE TABLE IF NOT EXISTS profiles (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   email TEXT UNIQUE NOT NULL,
   full_name TEXT NOT NULL DEFAULT '',
@@ -20,10 +20,17 @@ CREATE TABLE profiles (
   last_seen_at TIMESTAMPTZ
 );
 
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS email TEXT;
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS full_name TEXT NOT NULL DEFAULT '';
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'client';
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS active_session TEXT;
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT now();
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS last_seen_at TIMESTAMPTZ;
+
 -- ============================================================
 -- TOPICS
 -- ============================================================
-CREATE TABLE topics (
+CREATE TABLE IF NOT EXISTS topics (
   id TEXT PRIMARY KEY,
   slug TEXT UNIQUE NOT NULL,
   title TEXT NOT NULL,
@@ -35,7 +42,7 @@ CREATE TABLE topics (
 -- ============================================================
 -- MODULES
 -- ============================================================
-CREATE TABLE modules (
+CREATE TABLE IF NOT EXISTS modules (
   id TEXT PRIMARY KEY,
   topic_id TEXT NOT NULL REFERENCES topics(id) ON DELETE CASCADE,
   slug TEXT NOT NULL,
@@ -49,7 +56,7 @@ CREATE TABLE modules (
 -- ============================================================
 -- ENTITLEMENTS
 -- ============================================================
-CREATE TABLE entitlements (
+CREATE TABLE IF NOT EXISTS entitlements (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   user_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
   topic_id TEXT NOT NULL,
@@ -59,13 +66,13 @@ CREATE TABLE entitlements (
   UNIQUE(user_id, topic_id)
 );
 
-CREATE INDEX idx_entitlements_user ON entitlements(user_id);
-CREATE INDEX idx_entitlements_topic ON entitlements(topic_id);
+CREATE INDEX IF NOT EXISTS idx_entitlements_user ON entitlements(user_id);
+CREATE INDEX IF NOT EXISTS idx_entitlements_topic ON entitlements(topic_id);
 
 -- ============================================================
 -- MODULE PROGRESS
 -- ============================================================
-CREATE TABLE module_progress (
+CREATE TABLE IF NOT EXISTS module_progress (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   user_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
   module_id TEXT NOT NULL REFERENCES modules(id) ON DELETE CASCADE,
@@ -75,12 +82,12 @@ CREATE TABLE module_progress (
   UNIQUE(user_id, module_id)
 );
 
-CREATE INDEX idx_progress_user ON module_progress(user_id);
+CREATE INDEX IF NOT EXISTS idx_progress_user ON module_progress(user_id);
 
 -- ============================================================
 -- INTERACTIVE RESULTS
 -- ============================================================
-CREATE TABLE interactive_results (
+CREATE TABLE IF NOT EXISTS interactive_results (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   user_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
   module_id TEXT NOT NULL REFERENCES modules(id) ON DELETE CASCADE,
@@ -91,12 +98,12 @@ CREATE TABLE interactive_results (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
-CREATE INDEX idx_results_user_module ON interactive_results(user_id, module_id);
+CREATE INDEX IF NOT EXISTS idx_results_user_module ON interactive_results(user_id, module_id);
 
 -- ============================================================
 -- LIVE SESSIONS
 -- ============================================================
-CREATE TABLE live_sessions (
+CREATE TABLE IF NOT EXISTS live_sessions (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   host_id UUID NOT NULL REFERENCES profiles(id),
   client_id UUID NOT NULL REFERENCES profiles(id),
@@ -111,13 +118,13 @@ CREATE TABLE live_sessions (
   CONSTRAINT max_active_sessions CHECK (status = 'ended' OR true)
 );
 
-CREATE INDEX idx_sessions_host ON live_sessions(host_id) WHERE status = 'active';
-CREATE INDEX idx_sessions_client ON live_sessions(client_id) WHERE status = 'active';
+CREATE INDEX IF NOT EXISTS idx_sessions_host ON live_sessions(host_id) WHERE status = 'active';
+CREATE INDEX IF NOT EXISTS idx_sessions_client ON live_sessions(client_id) WHERE status = 'active';
 
 -- ============================================================
 -- LIVE EVENTS
 -- ============================================================
-CREATE TABLE live_events (
+CREATE TABLE IF NOT EXISTS live_events (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   session_id UUID NOT NULL REFERENCES live_sessions(id) ON DELETE CASCADE,
   actor TEXT NOT NULL CHECK (actor IN ('host', 'client')),
@@ -126,12 +133,12 @@ CREATE TABLE live_events (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
-CREATE INDEX idx_events_session ON live_events(session_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_events_session ON live_events(session_id, created_at DESC);
 
 -- ============================================================
 -- MARKET SNAPSHOTS
 -- ============================================================
-CREATE TABLE market_snapshots (
+CREATE TABLE IF NOT EXISTS market_snapshots (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   symbol TEXT NOT NULL,
   as_of TIMESTAMPTZ NOT NULL,
@@ -143,12 +150,12 @@ CREATE TABLE market_snapshots (
   UNIQUE(symbol, as_of)
 );
 
-CREATE INDEX idx_snapshots_symbol ON market_snapshots(symbol, fetched_at DESC);
+CREATE INDEX IF NOT EXISTS idx_snapshots_symbol ON market_snapshots(symbol, fetched_at DESC);
 
 -- ============================================================
 -- HISTORICAL SERIES
 -- ============================================================
-CREATE TABLE historical_series (
+CREATE TABLE IF NOT EXISTS historical_series (
   symbol TEXT NOT NULL,
   date DATE NOT NULL,
   open NUMERIC NOT NULL,
@@ -162,7 +169,7 @@ CREATE TABLE historical_series (
 -- ============================================================
 -- AUDIT LOG
 -- ============================================================
-CREATE TABLE audit_log (
+CREATE TABLE IF NOT EXISTS audit_log (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   actor_id UUID NOT NULL REFERENCES profiles(id),
   action TEXT NOT NULL,
@@ -171,13 +178,13 @@ CREATE TABLE audit_log (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
-CREATE INDEX idx_audit_actor ON audit_log(actor_id, created_at DESC);
-CREATE INDEX idx_audit_action ON audit_log(action, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_audit_actor ON audit_log(actor_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_audit_action ON audit_log(action, created_at DESC);
 
 -- ============================================================
 -- NOTES (client personal notes per module)
 -- ============================================================
-CREATE TABLE notes (
+CREATE TABLE IF NOT EXISTS notes (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   user_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
   module_id TEXT NOT NULL REFERENCES modules(id) ON DELETE CASCADE,
@@ -189,7 +196,7 @@ CREATE TABLE notes (
 -- ============================================================
 -- ADMIN NOTES (consultant private notes per client)
 -- ============================================================
-CREATE TABLE admin_notes (
+CREATE TABLE IF NOT EXISTS admin_notes (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   admin_id UUID NOT NULL REFERENCES profiles(id),
   client_id UUID NOT NULL REFERENCES profiles(id),
@@ -236,9 +243,11 @@ RETURNS BOOLEAN AS $$
 $$ LANGUAGE sql SECURITY DEFINER STABLE;
 
 -- PROFILES: users see own profile; admin sees all
+DROP POLICY IF EXISTS profiles_select ON profiles;
 CREATE POLICY profiles_select ON profiles FOR SELECT
   USING (id = auth.uid() OR is_admin());
 
+DROP POLICY IF EXISTS profiles_update ON profiles;
 CREATE POLICY profiles_update ON profiles FOR UPDATE
   USING (id = auth.uid() OR is_admin());
 
@@ -251,54 +260,68 @@ CREATE POLICY topics_select ON topics FOR SELECT
     OR has_entitlement(id)
   );
 
+DROP POLICY IF EXISTS topics_admin_all ON topics;
 CREATE POLICY topics_admin_all ON topics FOR ALL
   USING (is_admin());
 
 -- MODULES: visible if user has entitlement for the topic
+DROP POLICY IF EXISTS modules_select ON modules;
 CREATE POLICY modules_select ON modules FOR SELECT
   USING (
     is_admin()
     OR has_entitlement(topic_id)
   );
 
+DROP POLICY IF EXISTS modules_admin_all ON modules;
 CREATE POLICY modules_admin_all ON modules FOR ALL
   USING (is_admin());
 
 -- ENTITLEMENTS: users see their own; admin manages all
+DROP POLICY IF EXISTS entitlements_select ON entitlements;
 CREATE POLICY entitlements_select ON entitlements FOR SELECT
   USING (user_id = auth.uid() OR is_admin());
 
+DROP POLICY IF EXISTS entitlements_admin_all ON entitlements;
 CREATE POLICY entitlements_admin_all ON entitlements FOR ALL
   USING (is_admin());
 
 -- MODULE PROGRESS: own rows only; admin reads all
+DROP POLICY IF EXISTS progress_select ON module_progress;
 CREATE POLICY progress_select ON module_progress FOR SELECT
   USING (user_id = auth.uid() OR is_admin());
 
+DROP POLICY IF EXISTS progress_insert ON module_progress;
 CREATE POLICY progress_insert ON module_progress FOR INSERT
   WITH CHECK (user_id = auth.uid());
 
+DROP POLICY IF EXISTS progress_update ON module_progress;
 CREATE POLICY progress_update ON module_progress FOR UPDATE
   USING (user_id = auth.uid());
 
 -- INTERACTIVE RESULTS: own rows only; admin reads all
+DROP POLICY IF EXISTS results_select ON interactive_results;
 CREATE POLICY results_select ON interactive_results FOR SELECT
   USING (user_id = auth.uid() OR is_admin());
 
+DROP POLICY IF EXISTS results_insert ON interactive_results;
 CREATE POLICY results_insert ON interactive_results FOR INSERT
   WITH CHECK (user_id = auth.uid());
 
+DROP POLICY IF EXISTS results_update ON interactive_results;
 CREATE POLICY results_update ON interactive_results FOR UPDATE
   USING (user_id = auth.uid());
 
 -- LIVE SESSIONS: host and client see their sessions; admin sees all
+DROP POLICY IF EXISTS sessions_select ON live_sessions;
 CREATE POLICY sessions_select ON live_sessions FOR SELECT
   USING (host_id = auth.uid() OR client_id = auth.uid() OR is_admin());
 
+DROP POLICY IF EXISTS sessions_admin_all ON live_sessions;
 CREATE POLICY sessions_admin_all ON live_sessions FOR ALL
   USING (is_admin());
 
 -- LIVE EVENTS: visible to session participants
+DROP POLICY IF EXISTS events_select ON live_events;
 CREATE POLICY events_select ON live_events FOR SELECT
   USING (
     EXISTS (
@@ -309,6 +332,7 @@ CREATE POLICY events_select ON live_events FOR SELECT
     OR is_admin()
   );
 
+DROP POLICY IF EXISTS events_insert ON live_events;
 CREATE POLICY events_insert ON live_events FOR INSERT
   WITH CHECK (
     EXISTS (
@@ -320,34 +344,43 @@ CREATE POLICY events_insert ON live_events FOR INSERT
   );
 
 -- MARKET SNAPSHOTS: readable by all authenticated
+DROP POLICY IF EXISTS snapshots_select ON market_snapshots;
 CREATE POLICY snapshots_select ON market_snapshots FOR SELECT
   USING (auth.uid() IS NOT NULL);
 
+DROP POLICY IF EXISTS snapshots_admin_all ON market_snapshots;
 CREATE POLICY snapshots_admin_all ON market_snapshots FOR ALL
   USING (is_admin());
 
 -- HISTORICAL SERIES: readable by all authenticated
+DROP POLICY IF EXISTS historical_select ON historical_series;
 CREATE POLICY historical_select ON historical_series FOR SELECT
   USING (auth.uid() IS NOT NULL);
 
+DROP POLICY IF EXISTS historical_admin_all ON historical_series;
 CREATE POLICY historical_admin_all ON historical_series FOR ALL
   USING (is_admin());
 
 -- AUDIT LOG: admin only
+DROP POLICY IF EXISTS audit_admin ON audit_log;
 CREATE POLICY audit_admin ON audit_log FOR ALL
   USING (is_admin());
 
 -- NOTES: own only; admin reads all
+DROP POLICY IF EXISTS notes_select ON notes;
 CREATE POLICY notes_select ON notes FOR SELECT
   USING (user_id = auth.uid() OR is_admin());
 
+DROP POLICY IF EXISTS notes_insert ON notes;
 CREATE POLICY notes_insert ON notes FOR INSERT
   WITH CHECK (user_id = auth.uid());
 
+DROP POLICY IF EXISTS notes_update ON notes;
 CREATE POLICY notes_update ON notes FOR UPDATE
   USING (user_id = auth.uid());
 
 -- ADMIN NOTES: admin only
+DROP POLICY IF EXISTS admin_notes_all ON admin_notes;
 CREATE POLICY admin_notes_all ON admin_notes FOR ALL
   USING (is_admin());
 
@@ -366,6 +399,7 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
+DROP TRIGGER IF EXISTS trg_max_sessions ON live_sessions;
 CREATE TRIGGER trg_max_sessions
   BEFORE INSERT ON live_sessions
   FOR EACH ROW
@@ -382,14 +416,17 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
+DROP TRIGGER IF EXISTS trg_results_updated_at ON interactive_results;
 CREATE TRIGGER trg_results_updated_at
   BEFORE UPDATE ON interactive_results
   FOR EACH ROW EXECUTE FUNCTION update_updated_at();
 
+DROP TRIGGER IF EXISTS trg_notes_updated_at ON notes;
 CREATE TRIGGER trg_notes_updated_at
   BEFORE UPDATE ON notes
   FOR EACH ROW EXECUTE FUNCTION update_updated_at();
 
+DROP TRIGGER IF EXISTS trg_admin_notes_updated_at ON admin_notes;
 CREATE TRIGGER trg_admin_notes_updated_at
   BEFORE UPDATE ON admin_notes
   FOR EACH ROW EXECUTE FUNCTION update_updated_at();
