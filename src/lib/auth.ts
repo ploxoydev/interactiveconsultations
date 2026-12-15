@@ -89,11 +89,21 @@ export async function hasEntitlement(
   topicId: string
 ): Promise<boolean> {
   if (IS_DEV_MOCK) {
+    if (userId === MOCK_ADMIN.id) return true;
     return MOCK_ENTITLEMENTS.some(
       (e) => e.user_id === userId && (e.topic_id === topicId || e.topic_id === 'bundle')
     );
   }
   const supabase = await createServerClient();
+
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('role')
+    .eq('id', userId)
+    .maybeSingle();
+
+  if (profile?.role === 'admin') return true;
+
   const { data } = await supabase
     .from('entitlements')
     .select('id, expires_at')

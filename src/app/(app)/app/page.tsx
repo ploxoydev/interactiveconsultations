@@ -51,9 +51,11 @@ export default async function CabinetPage() {
   }
 
   const entitledTopics = new Set(
-    entitlements
-      .filter((e) => !e.expires_at || new Date(e.expires_at) > new Date())
-      .flatMap((e) => e.topic_id === 'bundle' ? topics.map((t) => t.id) : [e.topic_id])
+    user.role === 'admin'
+      ? topics.map((t) => t.id)
+      : entitlements
+          .filter((e) => !e.expires_at || new Date(e.expires_at) > new Date())
+          .flatMap((e) => (e.topic_id === 'bundle' ? topics.map((t) => t.id) : [e.topic_id]))
   );
 
   function getTopicProgress(topicId: string): number {
