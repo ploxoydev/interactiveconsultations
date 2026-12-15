@@ -98,25 +98,6 @@ npm run dev
 
 ---
 
-## ⚙️ Переменные окружения (.env.local)
-
-```ini
-# Режим быстрой разработки без внешних баз данных
-DEV_MOCK_AUTH=true
-NEXT_PUBLIC_DEV_MOCK_AUTH=true
-
-# Настройки Supabase (для продакшна)
-NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
-SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
-
-# API рыночных котировок (Financial Modeling Prep)
-# При отсутствии ключа платформа автоматически переключается на встроенный MockMarketProvider
-MARKET_DATA_API_KEY=your-fmp-key
-```
-
----
-
 ## 🧪 Тестирование и проверка качества
 
 ```bash

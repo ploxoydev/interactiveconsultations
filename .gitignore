@@ -1,6 +1,4 @@
-.env.local
-.env*.local
-.env
+.env*
 data/
 node_modules/
 .next/
