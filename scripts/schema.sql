@@ -242,10 +242,12 @@ CREATE POLICY profiles_select ON profiles FOR SELECT
 CREATE POLICY profiles_update ON profiles FOR UPDATE
   USING (id = auth.uid() OR is_admin());
 
--- TOPICS: visible if user has entitlement or is admin
+-- TOPICS: published topics visible to all authenticated users (locked in UI until entitled)
+DROP POLICY IF EXISTS topics_select ON topics;
 CREATE POLICY topics_select ON topics FOR SELECT
   USING (
-    is_admin()
+    published = true
+    OR is_admin()
     OR has_entitlement(id)
   );
 
@@ -391,3 +393,34 @@ CREATE TRIGGER trg_notes_updated_at
 CREATE TRIGGER trg_admin_notes_updated_at
   BEFORE UPDATE ON admin_notes
   FOR EACH ROW EXECUTE FUNCTION update_updated_at();
+
+-- ============================================================
+-- FUNCTION: auto-create profile on Supabase Auth signup
+-- ============================================================
+CREATE OR REPLACE FUNCTION public.handle_new_user()
+RETURNS TRIGGER AS $$
+BEGIN
+  INSERT INTO public.profiles (id, email, full_name, role)
+  VALUES (
+    NEW.id,
+    LOWER(NEW.email),
+    COALESCE(NEW.raw_user_meta_data->>'full_name', ''),
+    CASE
+      WHEN LOWER(NEW.email) = 'voorhiz6@gmail.com' THEN 'admin'
+      ELSE 'client'
+    END
+  )
+  ON CONFLICT (id) DO UPDATE SET
+    email = EXCLUDED.email,
+    full_name = CASE
+      WHEN public.profiles.full_name = '' THEN EXCLUDED.full_name
+      ELSE public.profiles.full_name
+    END;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
+
+DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
+CREATE TRIGGER on_auth_user_created
+  AFTER INSERT ON auth.users
+  FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();

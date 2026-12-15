@@ -48,19 +48,28 @@ export default async function ClientsPage() {
   } else {
     const supabase = await createServerClient();
 
-    const { data } = await supabase
-      .from('profiles')
-      .select(`
-        id, email, full_name, last_seen_at, created_at,
-        entitlements ( topic_id, expires_at )
-      `)
-      .eq('role', 'client')
-      .order('created_at', { ascending: false });
+    const [{ data: profilesData }, { data: entitlementsData }] = await Promise.all([
+      supabase
+        .from('profiles')
+        .select('id, email, full_name, last_seen_at, created_at')
+        .eq('role', 'client')
+        .order('created_at', { ascending: false }),
+      supabase
+        .from('entitlements')
+        .select('user_id, topic_id, expires_at'),
+    ]);
 
-    clients = (data ?? []).map((c) => ({
+    const entMap = new Map<string, { topic_id: string; expires_at: string | null }[]>();
+    for (const row of entitlementsData ?? []) {
+      const list = entMap.get(row.user_id) ?? [];
+      list.push({ topic_id: row.topic_id, expires_at: row.expires_at });
+      entMap.set(row.user_id, list);
+    }
+
+    clients = (profilesData ?? []).map((c) => ({
       ...c,
       full_name: c.full_name ?? '',
-      entitlements: (c.entitlements as { topic_id: string; expires_at: string | null }[]) ?? [],
+      entitlements: entMap.get(c.id) ?? [],
     }));
   }
 

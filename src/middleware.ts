@@ -93,19 +93,24 @@ export async function middleware(request: NextRequest) {
   }
 
   // Topic entitlement check for /app/[topicSlug]/...
-  // Pattern: /app/<topic-slug>/...  where topic-slug is NOT 'no-access'
   const topicMatch = pathname.match(/^\/app\/([^\/]+)(?:\/|$)/);
   if (topicMatch) {
     const topicSlug = topicMatch[1];
-    if (topicSlug !== 'no-access') {
-      // Look up topic by slug to get topic_id
-      const { data: topic } = await supabase
-        .from('topics')
-        .select('id')
-        .eq('slug', topicSlug)
-        .single();
+    // Look up topic by slug to get topic_id
+    const { data: topic } = await supabase
+      .from('topics')
+      .select('id')
+      .eq('slug', topicSlug)
+      .maybeSingle();
 
-      if (topic) {
+    if (topic) {
+      const { data: profile } = await supabase
+        .from('profiles')
+        .select('role')
+        .eq('id', user.id)
+        .maybeSingle();
+
+      if (profile?.role !== 'admin') {
         const { data: entitlement } = await supabase
           .from('entitlements')
           .select('id, expires_at')
@@ -118,7 +123,7 @@ export async function middleware(request: NextRequest) {
           (!entitlement.expires_at || new Date(entitlement.expires_at) > new Date());
 
         if (!hasAccess) {
-          return NextResponse.redirect(new URL('/app/no-access', request.url));
+          return NextResponse.redirect(new URL('/no-access', request.url));
         }
       }
     }

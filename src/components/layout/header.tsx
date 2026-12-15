@@ -169,13 +169,21 @@ export function Header({ user, callLink }: HeaderProps) {
           {/* Right side */}
           <div className="flex items-center gap-3">
             {user.role === 'admin' && (
-              <Link
-                href="/admin/sessions"
-                className="hidden sm:flex items-center gap-1.5 text-xs text-slate-400 hover:text-emerald-400 transition-colors"
-              >
-                <Radio className="h-3.5 w-3.5" />
-                Сессии
-              </Link>
+              <>
+                <Link
+                  href="/admin/clients"
+                  className="hidden sm:flex items-center gap-1.5 text-xs text-emerald-400 hover:text-emerald-300 font-medium transition-colors"
+                >
+                  Админ-панель
+                </Link>
+                <Link
+                  href="/admin/sessions"
+                  className="hidden sm:flex items-center gap-1.5 text-xs text-slate-400 hover:text-emerald-400 transition-colors"
+                >
+                  <Radio className="h-3.5 w-3.5" />
+                  Сессии
+                </Link>
+              </>
             )}
             {callLink && (
               <a

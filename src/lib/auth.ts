@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import { cookies } from 'next/headers';
 import { createServerClient } from './db/supabase-server';
+import { createAdminClient } from './db/admin';
 import { IS_DEV_MOCK, MOCK_ADMIN, MOCK_CLIENT, MOCK_TOPICS, MOCK_MODULES, MOCK_ENTITLEMENTS } from './dev-mock';
 import type { Profile } from '@/types';
 
@@ -37,9 +38,32 @@ export async function getUser(): Promise<Profile | null> {
     .from('profiles')
     .select('*')
     .eq('id', user.id)
-    .single();
+    .maybeSingle();
 
-  return profile as Profile | null;
+  if (profile) {
+    return profile as Profile;
+  }
+
+  // Auto-create missing profile row for authenticated Supabase users (prevents /login <-> /app redirect loop)
+  try {
+    const adminClient = createAdminClient();
+    const email = (user.email ?? '').toLowerCase();
+    const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+    const role: 'admin' | 'client' = adminEmail && email === adminEmail ? 'admin' : 'client';
+    const fullName =
+      typeof user.user_metadata?.full_name === 'string' ? user.user_metadata.full_name : '';
+
+    const { data: created } = await adminClient
+      .from('profiles')
+      .upsert({ id: user.id, email, full_name: fullName, role }, { onConflict: 'id' })
+      .select('*')
+      .single();
+
+    return (created as Profile | null) ?? null;
+  } catch (err) {
+    console.error('[auth.getUser auto-profile]', err);
+    return null;
+  }
 }
 
 export async function getUserRole(): Promise<'admin' | 'client' | null> {
