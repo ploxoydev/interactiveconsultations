@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import { createBrowserClient } from '@/lib/db/supabase-client';
@@ -25,6 +25,12 @@ export default function LoginPage() {
 
   const [tab, setTab] = useState<AuthTab>('login');
   const [loginMethod, setLoginMethod] = useState<LoginMethod>('password');
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const t = new URLSearchParams(window.location.search).get('tab');
+    if (t === 'register') setTab('register');
+  }, []);
 
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
