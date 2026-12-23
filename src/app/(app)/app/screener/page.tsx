@@ -100,12 +100,12 @@ const COMPANIES: CompanyData[] = [
     symbol: 'NVDA',
     name: 'NVIDIA Corporation',
     sector: 'Полупроводники / ИИ',
-    price: 152.64,
-    changePct: -7.52,
-    marketCap: 3740,
-    pe: 52.8,
-    peg: 0.92,
-    debtEbitda: 0.25,
+    price: 134.93,
+    changePct: 1.15,
+    marketCap: 3238,
+    pe: 15.2,
+    peg: 0.16,
+    debtEbitda: 0.2,
     grossMargin: 0.751,
     operatingMargin: 0.623,
     roe: 1.15,
@@ -124,7 +124,7 @@ const COMPANIES: CompanyData[] = [
       incomeNote: 'Взрывной рост выручки (+94% г/г) и астрономическая операционная маржа 62.3% — производители платят любую цену за чипы.',
       balanceNote: 'Практически полное отсутствие долга (Net Cash $26.8 млрд). Долговая нагрузка Debt/EBITDA стремится к нулю.',
       cashFlowNote: 'Конверсия чистой прибыли в FCF превышает 92%. Капзатраты скромные ($5.4 млрд), производство отдано на аутсорс в TSMC.',
-      verdict: 'Несмотря на кажущийся высоким P/E (52.8x), показатель PEG составляет 0.92 (< 1.0!), что делает акции привлекательными с учётом темпов роста.',
+      verdict: 'Актуальный P/E составляет 15.2x при форвардном темпе роста прибыли. Показатель PEG составляет 0.16 (< 1.0), что делает оценку привлекательной относительно фундаментальных темпов расширения бизнеса.',
     },
   },
   {
@@ -582,7 +582,7 @@ export default function ScreenerPage() {
   };
 
   useEffect(() => {
-    syncLiveMarketData(false);
+    syncLiveMarketData(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -605,7 +605,7 @@ export default function ScreenerPage() {
 
     setLoadingTicker(true);
     try {
-      const res = await fetch(`/api/market?symbols=${rawTicker}`);
+      const res = await fetch(`/api/market?symbols=${encodeURIComponent(rawTicker)}&refresh=true`, { cache: 'no-store' });
       const data = await res.json();
       const quote = data.quotes?.[rawTicker];
       const fund = data.fundamentals?.[rawTicker];

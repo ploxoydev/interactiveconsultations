@@ -5,7 +5,14 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { useToast } from '@/components/ui/toast';
+import { FileUploadButton } from '@/components/ui/file-upload-button';
 import { CompetencyMapPanel } from '@/components/competencies/competency-map-panel';
+import {
+  appendAttachmentToInstructions,
+  extractAttachmentFromInstructions,
+  isImageUrl,
+  getFileDisplayName,
+} from '@/lib/attachments';
 import type {
   AssignmentItem,
   DeliverableType,
@@ -70,6 +77,7 @@ export function ClientCrmPanels({ clientId }: ClientCrmPanelsProps) {
   const [showAssignmentForm, setShowAssignmentForm] = useState(false);
   const [asgTitle, setAsgTitle] = useState('');
   const [asgInstructions, setAsgInstructions] = useState('');
+  const [asgAttachmentUrl, setAsgAttachmentUrl] = useState('');
   const [asgType, setAsgType] = useState<DeliverableType>('analysis');
   const [creatingAssignment, setCreatingAssignment] = useState(false);
   const [feedbackDrafts, setFeedbackDrafts] = useState<Record<string, string>>({});
@@ -189,7 +197,7 @@ export function ClientCrmPanels({ clientId }: ClientCrmPanelsProps) {
         body: JSON.stringify({
           client_id: clientId,
           title: asgTitle.trim(),
-          instructions: asgInstructions.trim(),
+          instructions: appendAttachmentToInstructions(asgInstructions, asgAttachmentUrl),
           deliverable_type: asgType,
         }),
       });
@@ -198,6 +206,7 @@ export function ClientCrmPanels({ clientId }: ClientCrmPanelsProps) {
       setAssignments((prev) => [data.assignment, ...prev]);
       setAsgTitle('');
       setAsgInstructions('');
+      setAsgAttachmentUrl('');
       setShowAssignmentForm(false);
       success('Задание создано', 'Оно сразу появилось в рабочем пространстве клиента');
     } catch (e: unknown) {
@@ -339,6 +348,12 @@ export function ClientCrmPanels({ clientId }: ClientCrmPanelsProps) {
                 placeholder="Краткое описание материала..."
                 className="w-full rounded-lg bg-slate-900 border border-slate-800 px-3 py-2 text-sm text-slate-100"
               />
+              <FileUploadButton
+                value={matUrl.startsWith('/uploads/') || matUrl.includes('/storage/v1/object/public/') ? matUrl : ''}
+                onUploadComplete={(uploadedUrl) => setMatUrl(uploadedUrl)}
+                onClear={() => setMatUrl('')}
+                label="Прикрепить файл к материалу (PDF / Картинка / Документ)"
+              />
               <div className="flex justify-end gap-2">
                 <Button type="button" variant="ghost" size="sm" onClick={() => setShowMaterialForm(false)}>
                   Отмена
@@ -436,6 +451,12 @@ export function ClientCrmPanels({ clientId }: ClientCrmPanelsProps) {
                 placeholder="Пошаговые инструкции и критерии выполнения..."
                 className="w-full rounded-lg bg-slate-900 border border-slate-800 px-3 py-2 text-sm text-slate-100"
               />
+              <FileUploadButton
+                value={asgAttachmentUrl}
+                onUploadComplete={(uploadedUrl) => setAsgAttachmentUrl(uploadedUrl)}
+                onClear={() => setAsgAttachmentUrl('')}
+                label="Прикрепить файл к заданию (PDF / Скриншот / Документ)"
+              />
               <div className="flex justify-end gap-2">
                 <Button type="button" variant="ghost" size="sm" onClick={() => setShowAssignmentForm(false)}>
                   Отмена
@@ -453,6 +474,7 @@ export function ClientCrmPanels({ clientId }: ClientCrmPanelsProps) {
             <div className="space-y-4">
               {assignments.map((asg) => {
                 const latestSub = asg.submissions?.[asg.submissions.length - 1];
+                const parsedAsg = extractAttachmentFromInstructions(asg.instructions);
                 return (
                   <div
                     key={asg.id}
@@ -472,7 +494,25 @@ export function ClientCrmPanels({ clientId }: ClientCrmPanelsProps) {
                         {ASSIGNMENT_STATUS_LABEL[asg.status]}
                       </Badge>
                     </div>
-                    <p className="text-xs text-slate-400 leading-relaxed">{asg.instructions}</p>
+                    <p className="text-xs text-slate-400 leading-relaxed whitespace-pre-wrap">{parsedAsg.text}</p>
+                    {parsedAsg.attachmentUrl && (
+                      <div className="space-y-1.5">
+                        <a
+                          href={parsedAsg.attachmentUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-xs text-emerald-400 hover:underline"
+                        >
+                          Файл задания: {getFileDisplayName(parsedAsg.attachmentUrl)} <ExternalLink className="h-3 w-3" />
+                        </a>
+                        {isImageUrl(parsedAsg.attachmentUrl) && (
+                          <div className="rounded-lg overflow-hidden border border-slate-800 max-h-48 bg-slate-900">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img src={parsedAsg.attachmentUrl} alt="Вложение задания" className="max-h-48 w-auto object-contain" />
+                          </div>
+                        )}
+                      </div>
+                    )}
 
                     {latestSub && (
                       <div className="p-3 rounded-lg bg-slate-900 border border-blue-500/30 space-y-1.5">
@@ -484,14 +524,22 @@ export function ClientCrmPanels({ clientId }: ClientCrmPanelsProps) {
                         </div>
                         <p className="text-xs text-slate-200 whitespace-pre-wrap">{latestSub.content}</p>
                         {latestSub.attachment_url && (
-                          <a
-                            href={latestSub.attachment_url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 text-xs text-emerald-400 hover:underline"
-                          >
-                            Прикреплённая ссылка <ExternalLink className="h-3 w-3" />
-                          </a>
+                          <div className="space-y-1.5 pt-1">
+                            <a
+                              href={latestSub.attachment_url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 text-xs text-emerald-400 hover:underline"
+                            >
+                              Прикреплённый файл: {getFileDisplayName(latestSub.attachment_url)} <ExternalLink className="h-3 w-3" />
+                            </a>
+                            {isImageUrl(latestSub.attachment_url) && (
+                              <div className="rounded-lg overflow-hidden border border-slate-800 max-h-64 bg-slate-950">
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img src={latestSub.attachment_url} alt="Ответ клиента" className="max-h-64 w-auto object-contain" />
+                              </div>
+                            )}
+                          </div>
                         )}
                       </div>
                     )}

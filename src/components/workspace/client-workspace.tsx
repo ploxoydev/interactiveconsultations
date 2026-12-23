@@ -6,10 +6,16 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { useToast } from '@/components/ui/toast';
+import { FileUploadButton } from '@/components/ui/file-upload-button';
 import { useSession } from '@/lib/realtime/use-session';
 import { DEFAULT_WORKSPACE_STATE } from '@/lib/realtime/workspace-defaults';
 import { SharedWorkspacePanel } from '@/components/session/shared-workspace-panel';
 import { CompetencyMapPanel } from '@/components/competencies/competency-map-panel';
+import {
+  extractAttachmentFromInstructions,
+  isImageUrl,
+  getFileDisplayName,
+} from '@/lib/attachments';
 import type {
   AssignmentItem,
   CollaborationMode,
@@ -325,6 +331,7 @@ export function ClientWorkspace({ userId, clientName, userRole, activeSession }:
                     const draft = drafts[asg.id] ?? { content: '', attachment: '' };
                     const latestSub = asg.submissions?.[asg.submissions.length - 1];
                     const canSubmit = userRole === 'client' && asg.status !== 'completed';
+                    const parsedAsg = extractAttachmentFromInstructions(asg.instructions);
 
                     return (
                       <div
@@ -348,7 +355,26 @@ export function ClientWorkspace({ userId, clientName, userRole, activeSession }:
                           </Badge>
                         </div>
 
-                        <p className="text-xs text-slate-300 leading-relaxed">{asg.instructions}</p>
+                        <p className="text-xs text-slate-300 leading-relaxed whitespace-pre-wrap">{parsedAsg.text}</p>
+
+                        {parsedAsg.attachmentUrl && (
+                          <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800 space-y-1.5">
+                            <a
+                              href={parsedAsg.attachmentUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-400 hover:underline"
+                            >
+                              Файл от консультанта: {getFileDisplayName(parsedAsg.attachmentUrl)} <ExternalLink className="h-3 w-3" />
+                            </a>
+                            {isImageUrl(parsedAsg.attachmentUrl) && (
+                              <div className="rounded-md overflow-hidden border border-slate-800 max-h-56 bg-slate-950">
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img src={parsedAsg.attachmentUrl} alt="Материал задания" className="max-h-56 w-auto object-contain" />
+                              </div>
+                            )}
+                          </div>
+                        )}
 
                         {asg.feedback && (
                           <div className="p-3 rounded-lg bg-emerald-950/30 border border-emerald-500/30 text-xs space-y-1">
@@ -358,16 +384,34 @@ export function ClientWorkspace({ userId, clientName, userRole, activeSession }:
                         )}
 
                         {latestSub && (
-                          <div className="p-3 rounded-lg bg-slate-900 border border-slate-800 text-xs space-y-1">
+                          <div className="p-3 rounded-lg bg-slate-900 border border-slate-800 text-xs space-y-1.5">
                             <div className="text-slate-400 font-medium">
                               Ваш последний ответ ({new Date(latestSub.submitted_at).toLocaleString('ru-RU')}):
                             </div>
                             <p className="text-slate-200 whitespace-pre-wrap">{latestSub.content}</p>
+                            {latestSub.attachment_url && (
+                              <div className="space-y-1.5 pt-1">
+                                <a
+                                  href={latestSub.attachment_url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 text-xs text-emerald-400 hover:underline"
+                                >
+                                  Прикреплённый файл: {getFileDisplayName(latestSub.attachment_url)} <ExternalLink className="h-3 w-3" />
+                                </a>
+                                {isImageUrl(latestSub.attachment_url) && (
+                                  <div className="rounded-md overflow-hidden border border-slate-800 max-h-56 bg-slate-950">
+                                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                                    <img src={latestSub.attachment_url} alt="Ваш файл" className="max-h-56 w-auto object-contain" />
+                                  </div>
+                                )}
+                              </div>
+                            )}
                           </div>
                         )}
 
                         {canSubmit ? (
-                          <div className="pt-2 border-t border-slate-800 space-y-2">
+                          <div className="pt-2 border-t border-slate-800 space-y-2.5">
                             <textarea
                               value={draft.content}
                               onChange={(e) =>
@@ -380,6 +424,22 @@ export function ClientWorkspace({ userId, clientName, userRole, activeSession }:
                               placeholder="Введите ваши аналитические выводы, расчёты P/E / PEG, уровни или обоснование..."
                               className="w-full rounded-lg bg-slate-900 border border-slate-800 px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-emerald-500"
                             />
+                            <FileUploadButton
+                              value={draft.attachment}
+                              onUploadComplete={(uploadedUrl) =>
+                                setDrafts((prev) => ({
+                                  ...prev,
+                                  [asg.id]: { ...draft, attachment: uploadedUrl },
+                                }))
+                              }
+                              onClear={() =>
+                                setDrafts((prev) => ({
+                                  ...prev,
+                                  [asg.id]: { ...draft, attachment: '' },
+                                }))
+                              }
+                              label="Прикрепить свой файл на проверку (PDF / Скриншот графика / Документ)"
+                            />
                             <div className="flex flex-wrap items-center gap-2">
                               <input
                                 value={draft.attachment}
@@ -389,7 +449,7 @@ export function ClientWorkspace({ userId, clientName, userRole, activeSession }:
                                     [asg.id]: { ...draft, attachment: e.target.value },
                                   }))
                                 }
-                                placeholder="Ссылка на скриншот/график/документ (необязательно)"
+                                placeholder="Или вставьте ссылку на график/документ (необязательно)"
                                 className="flex-1 min-w-[200px] rounded-lg bg-slate-900 border border-slate-800 px-3 py-1.5 text-xs text-slate-100"
                               />
                               <Button

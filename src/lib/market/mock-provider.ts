@@ -7,7 +7,7 @@ import type { MarketDataProvider, QuoteData, FundamentalsData, HistoricalBar } f
 import { MOCK_HISTORICAL } from '@/lib/mock-historical';
 
 export const LATEST_QUOTES: Record<string, { price: number; changePct: number; name?: string }> = {
-  NVDA: { price: 152.64, changePct: -7.52, name: 'NVIDIA Corporation' },
+  NVDA: { price: 134.93, changePct: 1.15, name: 'NVIDIA Corporation' },
   AAPL: { price: 228.40, changePct: 0.85, name: 'Apple Inc.' },
   MSFT: { price: 422.50, changePct: 0.35, name: 'Microsoft Corporation' },
   GOOGL: { price: 176.80, changePct: -0.42, name: 'Alphabet Inc.' },
@@ -32,9 +32,9 @@ export const LATEST_QUOTES: Record<string, { price: number; changePct: number; n
 
 export const MOCK_FUNDAMENTALS: Record<string, FundamentalsData> = {
   NVDA: {
-    symbol: 'NVDA', name: 'NVIDIA Corporation', pe: 52.8, peg: 0.92,
-    grossMargin: 0.751, operatingMargin: 0.623, debtEbitda: 0.25,
-    dividendYield: 0.0003, marketCap: 3380000000000, sector: 'Technology',
+    symbol: 'NVDA', name: 'NVIDIA Corporation', pe: 15.2, peg: 0.16,
+    grossMargin: 0.751, operatingMargin: 0.623, debtEbitda: 0.2,
+    dividendYield: 0.0003, marketCap: 3238000000000, sector: 'Technology',
     revenueHistory: [
       { year: 2022, revenue: 26974000000 }, { year: 2023, revenue: 60922000000 },
       { year: 2024, revenue: 130497000000 }, { year: 2025, revenue: 195000000000 },

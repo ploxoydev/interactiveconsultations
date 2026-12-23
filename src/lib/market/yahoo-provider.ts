@@ -15,45 +15,56 @@ interface CrumbSession {
 }
 
 let sessionCache: CrumbSession | null = null;
+let sessionPromise: Promise<CrumbSession | null> | null = null;
 
-async function getCrumbSession(): Promise<CrumbSession | null> {
-  if (sessionCache && sessionCache.expiresAt > Date.now()) {
+async function getCrumbSession(forceRefresh = false): Promise<CrumbSession | null> {
+  if (!forceRefresh && sessionCache && sessionCache.expiresAt > Date.now()) {
     return sessionCache;
   }
 
-  try {
-    const cookieRes = await fetch('https://fc.yahoo.com', {
-      headers: { 'User-Agent': USER_AGENT },
-      signal: AbortSignal.timeout(5000),
-    });
-    const rawCookies = typeof cookieRes.headers.getSetCookie === 'function'
-      ? cookieRes.headers.getSetCookie()
-      : [cookieRes.headers.get('set-cookie')].filter((c): c is string => Boolean(c));
-    const cookie = rawCookies.map((c) => c.split(';')[0]).join('; ');
-    if (!cookie) return null;
+  if (sessionPromise && !forceRefresh) {
+    return sessionPromise;
+  }
 
-    const crumbRes = await fetch('https://query1.finance.yahoo.com/v1/test/getcrumb', {
-      headers: {
-        'User-Agent': USER_AGENT,
-        'Cookie': cookie,
-      },
-      signal: AbortSignal.timeout(5000),
-    });
-    const crumb = (await crumbRes.text()).trim();
+  sessionPromise = (async () => {
+    try {
+      const cookieRes = await fetch('https://fc.yahoo.com', {
+        headers: { 'User-Agent': USER_AGENT },
+        signal: AbortSignal.timeout(6000),
+      });
+      const rawCookies = typeof cookieRes.headers.getSetCookie === 'function'
+        ? cookieRes.headers.getSetCookie()
+        : [cookieRes.headers.get('set-cookie')].filter((c): c is string => Boolean(c));
+      const cookie = rawCookies.map((c) => c.split(';')[0]).join('; ');
+      if (!cookie) return null;
 
-    if (!crumb || crumb.includes('error') || crumb.length > 50) {
+      const crumbRes = await fetch('https://query1.finance.yahoo.com/v1/test/getcrumb', {
+        headers: {
+          'User-Agent': USER_AGENT,
+          'Cookie': cookie,
+        },
+        signal: AbortSignal.timeout(6000),
+      });
+      const crumb = (await crumbRes.text()).trim();
+
+      if (!crumb || crumb.includes('error') || crumb.length > 50) {
+        return null;
+      }
+
+      sessionCache = {
+        cookie,
+        crumb,
+        expiresAt: Date.now() + 1000 * 60 * 60 * 6, // 6 hours
+      };
+      return sessionCache;
+    } catch {
       return null;
+    } finally {
+      sessionPromise = null;
     }
+  })();
 
-    sessionCache = {
-      cookie,
-      crumb,
-      expiresAt: Date.now() + 1000 * 60 * 60 * 12, // 12 hours
-    };
-    return sessionCache;
-  } catch {
-    return null;
-  }
+  return sessionPromise;
 }
 
 export class YahooFinanceProvider implements MarketDataProvider {
@@ -69,52 +80,96 @@ export class YahooFinanceProvider implements MarketDataProvider {
     return clean;
   }
 
-  async getQuotes(symbols: string[]): Promise<QuoteData[]> {
-    const normSymbols = symbols.map((s) => this.normalizeSymbol(s));
-    const session = await getCrumbSession();
+  private async fetchV7Quotes(normSymbols: string[]): Promise<Map<string, any>> {
+    const quoteMap = new Map<string, any>();
 
-    if (session) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const session = await getCrumbSession(attempt > 0);
       try {
-        const url = `https://query1.finance.yahoo.com/v7/finance/quote?symbols=${normSymbols.join(',')}&crumb=${encodeURIComponent(session.crumb)}`;
+        const url = session
+          ? `https://query1.finance.yahoo.com/v7/finance/quote?symbols=${normSymbols.join(',')}&crumb=${encodeURIComponent(session.crumb)}`
+          : `https://query1.finance.yahoo.com/v7/finance/quote?symbols=${normSymbols.join(',')}`;
+        const headers: Record<string, string> = { 'User-Agent': USER_AGENT };
+        if (session) headers['Cookie'] = session.cookie;
+
         const res = await fetch(url, {
-          headers: {
-            'User-Agent': USER_AGENT,
-            'Cookie': session.cookie,
-          },
-          signal: AbortSignal.timeout(6000),
+          headers,
+          signal: AbortSignal.timeout(7000),
         });
+
+        if (res.status === 401 || res.status === 403) {
+          sessionCache = null;
+          continue;
+        }
 
         if (res.ok) {
           const json = await res.json();
-          const list = json.quoteResponse?.result || [];
-          const map = new Map<string, any>();
-          for (const item of list) {
-            map.set(item.symbol.toUpperCase(), item);
+          for (const item of json.quoteResponse?.result || []) {
+            quoteMap.set(item.symbol.toUpperCase(), item);
           }
-
-          return symbols.map((orig) => {
-            const norm = this.normalizeSymbol(orig);
-            const item = map.get(norm);
-            if (item && Number(item.regularMarketPrice ?? 0) > 0) {
-              return {
-                symbol: orig,
-                price: Number(item.regularMarketPrice),
-                changePct: Number(item.regularMarketChangePercent ?? 0),
-                name: item.shortName || item.longName || orig,
-                sector: item.sector,
-                currency: item.currency || 'USD',
-                sourceTimestamp: typeof item.regularMarketTime === 'number'
-                  ? new Date(item.regularMarketTime * 1000).toISOString()
-                  : null,
-                dataStatus: 'delayed' as const,
-              };
-            }
-            return { symbol: orig, price: 0, changePct: 0, name: orig };
-          });
+          if (quoteMap.size > 0) return quoteMap;
         }
       } catch {
-        // Fall back to chart endpoints below
+        // retry once if first attempt failed
       }
+    }
+
+    return quoteMap;
+  }
+
+  private async fetchQuoteSummary(norm: string): Promise<any | null> {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const session = await getCrumbSession(attempt > 0);
+      if (!session) return null;
+
+      try {
+        const sumUrl = `https://query1.finance.yahoo.com/v10/finance/quoteSummary/${norm}?modules=financialData,defaultKeyStatistics,summaryDetail,assetProfile&crumb=${encodeURIComponent(session.crumb)}`;
+        const sumRes = await fetch(sumUrl, {
+          headers: { 'User-Agent': USER_AGENT, 'Cookie': session.cookie },
+          signal: AbortSignal.timeout(7000),
+        });
+
+        if (sumRes.status === 401 || sumRes.status === 403) {
+          sessionCache = null;
+          continue;
+        }
+
+        if (sumRes.ok) {
+          const sumJson = await sumRes.json();
+          return sumJson.quoteSummary?.result?.[0] ?? null;
+        }
+        return null;
+      } catch {
+        if (attempt === 1) return null;
+      }
+    }
+    return null;
+  }
+
+  async getQuotes(symbols: string[]): Promise<QuoteData[]> {
+    const normSymbols = symbols.map((s) => this.normalizeSymbol(s));
+    const map = await this.fetchV7Quotes(normSymbols);
+
+    if (map.size > 0) {
+      return symbols.map((orig) => {
+        const norm = this.normalizeSymbol(orig);
+        const item = map.get(norm);
+        if (item && Number(item.regularMarketPrice ?? 0) > 0) {
+          return {
+            symbol: orig,
+            price: Number(item.regularMarketPrice),
+            changePct: Number(item.regularMarketChangePercent ?? 0),
+            name: item.shortName || item.longName || orig,
+            sector: item.sector,
+            currency: item.currency || 'USD',
+            sourceTimestamp: typeof item.regularMarketTime === 'number'
+              ? new Date(item.regularMarketTime * 1000).toISOString()
+              : null,
+            dataStatus: 'delayed' as const,
+          };
+        }
+        return { symbol: orig, price: 0, changePct: 0, name: orig };
+      });
     }
 
     // Fallback: use /v8/finance/chart endpoint (doesn't require crumb)
@@ -160,115 +215,109 @@ export class YahooFinanceProvider implements MarketDataProvider {
 
   async getFundamentals(symbols: string[]): Promise<FundamentalsData[]> {
     const normSymbols = symbols.map((s) => this.normalizeSymbol(s));
-    const session = await getCrumbSession();
 
-    if (session) {
-      try {
-        // 1. Batch v7 quote for base marketCap, trailingPE, dividendYield, name
-        const quoteMap = new Map<string, any>();
-        try {
-          const v7Url = `https://query1.finance.yahoo.com/v7/finance/quote?symbols=${normSymbols.join(',')}&crumb=${encodeURIComponent(session.crumb)}`;
-          const v7Res = await fetch(v7Url, {
-            headers: { 'User-Agent': USER_AGENT, 'Cookie': session.cookie },
-            signal: AbortSignal.timeout(6000),
-          });
-          if (v7Res.ok) {
-            const v7Json = await v7Res.json();
-            for (const item of v7Json.quoteResponse?.result || []) {
-              quoteMap.set(item.symbol.toUpperCase(), item);
-            }
-          }
-        } catch {
-          // ignore v7 failure
+    // 1. Batch v7 quote for live marketCap, trailingPE, forwardPE, eps, dividendYield, name
+    const quoteMap = await this.fetchV7Quotes(normSymbols);
+
+    // 2. Fetch quoteSummary in gentle batches (5 at a time) so Yahoo doesn't throttle
+    const summaryMap = new Map<string, any>();
+    const chunkSize = 5;
+    for (let i = 0; i < symbols.length; i += chunkSize) {
+      const chunk = symbols.slice(i, i + chunkSize);
+      const chunkResults = await Promise.allSettled(
+        chunk.map(async (orig) => {
+          const norm = this.normalizeSymbol(orig);
+          const summary = await this.fetchQuoteSummary(norm);
+          return { norm, summary };
+        })
+      );
+      for (const r of chunkResults) {
+        if (r.status === 'fulfilled' && r.value.summary) {
+          summaryMap.set(r.value.norm, r.value.summary);
         }
-
-        // 2. Parallel quoteSummary for detailed financial statements (FCF, Debt/EBITDA, margins, PEG, Cash, Revenue)
-        const results = await Promise.all(
-          symbols.map(async (orig) => {
-            const norm = this.normalizeSymbol(orig);
-            const v7Item = quoteMap.get(norm);
-            let summary: any = null;
-
-            try {
-              const sumUrl = `https://query1.finance.yahoo.com/v10/finance/quoteSummary/${norm}?modules=financialData,defaultKeyStatistics,summaryDetail,assetProfile&crumb=${encodeURIComponent(session.crumb)}`;
-              const sumRes = await fetch(sumUrl, {
-                headers: { 'User-Agent': USER_AGENT, 'Cookie': session.cookie },
-                signal: AbortSignal.timeout(6000),
-              });
-              if (sumRes.ok) {
-                const sumJson = await sumRes.json();
-                summary = sumJson.quoteSummary?.result?.[0] ?? null;
-              }
-            } catch {
-              // ignore per-symbol summary failure
-            }
-
-            const fin = summary?.financialData;
-            const stats = summary?.defaultKeyStatistics;
-            const sumDet = summary?.summaryDetail;
-            const prof = summary?.assetProfile;
-
-            // Only scale statement figures to billions USD if financialCurrency is USD
-            // (foreign GDRs like KSPI/KAP report statements in KZT while trading in USD)
-            const isUsdStatements = !fin?.financialCurrency || fin.financialCurrency === 'USD';
-            const toB = (val?: number | null) =>
-              isUsdStatements && typeof val === 'number' && !isNaN(val) ? Math.round((val / 1e9) * 10) / 10 : null;
-
-            const totalDebtRaw = fin?.totalDebt?.raw;
-            const ebitdaRaw = fin?.ebitda?.raw;
-            const debtEbitda =
-              typeof totalDebtRaw === 'number' && typeof ebitdaRaw === 'number' && ebitdaRaw > 0
-                ? Math.round((totalDebtRaw / ebitdaRaw) * 10) / 10
-                : null;
-
-            const cashB = toB(fin?.totalCash?.raw);
-            const debtB = toB(totalDebtRaw);
-            const netDebtB =
-              cashB !== null && debtB !== null ? Math.round((debtB - cashB) * 10) / 10 : null;
-
-            const ocfB = toB(fin?.operatingCashflow?.raw);
-            const fcfB = toB(fin?.freeCashflow?.raw);
-            const capexB =
-              ocfB !== null && fcfB !== null && ocfB >= fcfB
-                ? Math.round((ocfB - fcfB) * 10) / 10
-                : null;
-
-            const peRaw = sumDet?.trailingPE?.raw ?? v7Item?.trailingPE;
-            const pegRaw = stats?.trailingPegRatio?.raw ?? stats?.pegRatio?.raw ?? v7Item?.pegRatio;
-            const divRaw = sumDet?.trailingAnnualDividendYield?.raw ?? sumDet?.dividendYield?.raw ?? v7Item?.trailingAnnualDividendYield;
-
-            return {
-              symbol: orig,
-              name: v7Item?.shortName || v7Item?.longName || orig,
-              pe: typeof peRaw === 'number' ? Number(peRaw.toFixed(1)) : null,
-              peg: typeof pegRaw === 'number' ? Number(pegRaw.toFixed(2)) : null,
-              marketCap: sumDet?.marketCap?.raw ?? v7Item?.marketCap ?? null,
-              dividendYield: typeof divRaw === 'number' ? divRaw : null,
-              sector: prof?.sector ?? v7Item?.sector ?? null,
-              grossMargin: typeof fin?.grossMargins?.raw === 'number' ? fin.grossMargins.raw : null,
-              operatingMargin: typeof fin?.operatingMargins?.raw === 'number' ? fin.operatingMargins.raw : null,
-              debtEbitda,
-              roe: typeof fin?.returnOnEquity?.raw === 'number' ? fin.returnOnEquity.raw : null,
-              revenueGrowthYoY: typeof fin?.revenueGrowth?.raw === 'number' ? fin.revenueGrowth.raw : null,
-              fcf: fcfB,
-              netDebt: netDebtB,
-              cashEquivalents: cashB,
-              totalDebt: debtB,
-              revenue: toB(fin?.totalRevenue?.raw),
-              netIncome: toB(stats?.netIncomeToCommon?.raw),
-              operatingCashFlow: ocfB,
-              capex: capexB,
-            };
-          })
-        );
-
-        return results;
-      } catch {
-        // Fall back below
       }
     }
 
-    return symbols.map((s) => ({ symbol: s, name: s }));
+    return symbols.map((orig) => {
+      const norm = this.normalizeSymbol(orig);
+      const v7Item = quoteMap.get(norm);
+      const summary = summaryMap.get(norm) ?? null;
+
+      const fin = summary?.financialData;
+      const stats = summary?.defaultKeyStatistics;
+      const sumDet = summary?.summaryDetail;
+      const prof = summary?.assetProfile;
+
+      const isUsdStatements = !fin?.financialCurrency || fin.financialCurrency === 'USD';
+      const toB = (val?: number | null) =>
+        isUsdStatements && typeof val === 'number' && !isNaN(val) ? Math.round((val / 1e9) * 10) / 10 : null;
+
+      const totalDebtRaw = fin?.totalDebt?.raw;
+      const ebitdaRaw = fin?.ebitda?.raw;
+      const debtEbitda =
+        typeof totalDebtRaw === 'number' && typeof ebitdaRaw === 'number' && ebitdaRaw > 0
+          ? Math.round((totalDebtRaw / ebitdaRaw) * 10) / 10
+          : null;
+
+      const cashB = toB(fin?.totalCash?.raw);
+      const debtB = toB(totalDebtRaw);
+      const netDebtB =
+        cashB !== null && debtB !== null ? Math.round((debtB - cashB) * 10) / 10 : null;
+
+      const ocfB = toB(fin?.operatingCashflow?.raw);
+      const fcfB = toB(fin?.freeCashflow?.raw);
+      const capexB =
+        ocfB !== null && fcfB !== null && ocfB >= fcfB
+          ? Math.round((ocfB - fcfB) * 10) / 10
+          : null;
+
+      // Live Trailing P/E: prefer Yahoo Finance trailingPE, else price/epsTrailingTwelveMonths, else forwardPE
+      const computedPe =
+        typeof v7Item?.regularMarketPrice === 'number' &&
+        typeof v7Item?.epsTrailingTwelveMonths === 'number' &&
+        v7Item.epsTrailingTwelveMonths > 0
+          ? v7Item.regularMarketPrice / v7Item.epsTrailingTwelveMonths
+          : null;
+      const peRaw =
+        v7Item?.trailingPE ??
+        sumDet?.trailingPE?.raw ??
+        computedPe ??
+        v7Item?.forwardPE ??
+        sumDet?.forwardPE?.raw;
+
+      const pegRaw =
+        stats?.pegRatio?.raw ??
+        stats?.trailingPegRatio?.raw ??
+        v7Item?.pegRatio;
+
+      const divRaw =
+        sumDet?.trailingAnnualDividendYield?.raw ??
+        sumDet?.dividendYield?.raw ??
+        v7Item?.trailingAnnualDividendYield;
+
+      return {
+        symbol: orig,
+        name: v7Item?.shortName || v7Item?.longName || orig,
+        pe: typeof peRaw === 'number' && peRaw > 0 ? Number(peRaw.toFixed(1)) : null,
+        peg: typeof pegRaw === 'number' && pegRaw > 0 ? Number(pegRaw.toFixed(2)) : null,
+        marketCap: sumDet?.marketCap?.raw ?? v7Item?.marketCap ?? null,
+        dividendYield: typeof divRaw === 'number' ? divRaw : null,
+        sector: prof?.sector ?? v7Item?.sector ?? null,
+        grossMargin: typeof fin?.grossMargins?.raw === 'number' ? fin.grossMargins.raw : null,
+        operatingMargin: typeof fin?.operatingMargins?.raw === 'number' ? fin.operatingMargins.raw : null,
+        debtEbitda,
+        roe: typeof fin?.returnOnEquity?.raw === 'number' ? fin.returnOnEquity.raw : null,
+        revenueGrowthYoY: typeof fin?.revenueGrowth?.raw === 'number' ? fin.revenueGrowth.raw : null,
+        fcf: fcfB,
+        netDebt: netDebtB,
+        cashEquivalents: cashB,
+        totalDebt: debtB,
+        revenue: toB(fin?.totalRevenue?.raw),
+        netIncome: toB(stats?.netIncomeToCommon?.raw),
+        operatingCashFlow: ocfB,
+        capex: capexB,
+      };
+    });
   }
 
   async getHistorical(symbol: string, from: string, to: string): Promise<HistoricalBar[]> {

@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { useToast } from '@/components/ui/toast';
+import { FileUploadButton } from '@/components/ui/file-upload-button';
 import type { MaterialCategory, MaterialItem, MaterialKind } from '@/types';
 import { BookOpen, Plus, ExternalLink, Loader2 } from 'lucide-react';
 
@@ -149,6 +150,12 @@ export default function AdminMaterialsPage() {
               rows={2}
               placeholder="Краткое описание и практическая ценность для клиента..."
               className="w-full rounded-lg bg-slate-950 border border-slate-800 px-3 py-2 text-sm text-slate-100"
+            />
+            <FileUploadButton
+              value={url.startsWith('/uploads/') || url.includes('/storage/v1/object/public/') ? url : ''}
+              onUploadComplete={(uploadedUrl) => setUrl(uploadedUrl)}
+              onClear={() => setUrl('')}
+              label="Загрузить файл материала (PDF / Картинка / Документ)"
             />
             <Button type="submit" size="sm" disabled={creating}>
               {creating ? 'Сохранение...' : 'Сохранить в библиотеку'}
