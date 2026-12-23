@@ -128,15 +128,23 @@ export default async function ClientDetailPage({ params }: Props) {
       </Link>
 
       {/* Header */}
-      <div className="flex items-start gap-4 mb-8">
-        <Avatar name={client.full_name || client.email} size="lg" />
-        <div>
-          <h1 className="text-2xl font-bold text-slate-100">{client.full_name || 'Без имени'}</h1>
-          <p className="text-slate-400 text-sm">{client.email}</p>
-          <p className="text-xs text-slate-600 mt-1">
-            Зарегистрирован {formatDate(client.created_at)} · Последняя активность: {formatRelativeTime(client.last_seen_at)}
-          </p>
+      <div className="flex flex-wrap items-start justify-between gap-4 mb-8">
+        <div className="flex items-start gap-4">
+          <Avatar name={client.full_name || client.email} size="lg" />
+          <div>
+            <h1 className="text-2xl font-bold text-slate-100">{client.full_name || 'Без имени'}</h1>
+            <p className="text-slate-400 text-sm">{client.email}</p>
+            <p className="text-xs text-slate-600 mt-1">
+              Зарегистрирован {formatDate(client.created_at)} · Последняя активность: {formatRelativeTime(client.last_seen_at)}
+            </p>
+          </div>
         </div>
+        <Link
+          href={`/admin/journal?clientId=${encodeURIComponent(id)}`}
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20 text-xs font-semibold transition-colors"
+        >
+          Торговый журнал клиента →
+        </Link>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">

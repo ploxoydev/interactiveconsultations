@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { createServerClient } from '@/lib/db/supabase-server';
+import { createAdminClient } from '@/lib/db/admin';
 import { IS_DEV_MOCK } from '@/lib/dev-mock';
 import type { JournalEntry } from './analytics';
 
@@ -52,9 +53,12 @@ export async function listJournalEntries(
       .sort((a, b) => b.tradeDate.localeCompare(a.tradeDate) || b.createdAt.localeCompare(a.createdAt));
   }
 
-  const supabase = await createServerClient();
+  const db =
+    role === 'admin' && process.env.SUPABASE_SERVICE_ROLE_KEY
+      ? createAdminClient()
+      : await createServerClient();
   const targetId = role === 'admin' && filterClientId ? filterClientId : userId;
-  const { data } = await supabase
+  const { data } = await db
     .from('trading_journal_entries')
     .select('*')
     .eq('user_id', targetId)
