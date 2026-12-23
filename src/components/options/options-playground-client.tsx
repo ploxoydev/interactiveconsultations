@@ -79,6 +79,7 @@ export function OptionsPlaygroundClient() {
     calls?: ChainOptionRow[];
     puts?: ChainOptionRow[];
     reason?: string;
+    provenance?: { provider?: string; dataStatus?: string; retrievedAt?: string };
   } | null>(null);
 
   const loadUnderlyingAndChain = async (targetSym: string, expTs?: number | null) => {
@@ -710,7 +711,7 @@ export function OptionsPlaygroundClient() {
             <CardTitle className="text-sm flex flex-wrap items-center justify-between gap-2">
               <span className="flex items-center gap-2">
                 <Info className="h-4 w-4 text-emerald-400" />
-                Доска контрактов Yahoo Finance ({symbol})
+                Доска контрактов ({symbol}) — {chainInfo.provenance?.provider || 'Delayed Options'}
               </span>
               <div className="flex items-center gap-2">
                 {chainInfo.available && chainInfo.expirationDates && chainInfo.expirationDates.length > 0 && (
