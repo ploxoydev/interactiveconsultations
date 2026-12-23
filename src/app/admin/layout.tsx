@@ -1,7 +1,7 @@
 import { requireAdmin } from '@/lib/auth';
 import Link from 'next/link';
 import {
-  Users, Radio, TrendingUp, ClipboardList, LayoutDashboard, BookOpen
+  Users, Radio, TrendingUp, ClipboardList, LayoutDashboard, BookOpen, CandlestickChart
 } from 'lucide-react';
 
 const navItems = [
@@ -9,6 +9,7 @@ const navItems = [
   { href: '/admin/clients', label: 'Клиенты', icon: Users },
   { href: '/admin/sessions', label: 'Сессии', icon: Radio },
   { href: '/admin/materials', label: 'Материалы', icon: BookOpen },
+  { href: '/admin/ta-course', label: 'Курс ТА', icon: CandlestickChart },
   { href: '/admin/market', label: 'Котировки', icon: TrendingUp },
   { href: '/admin/audit', label: 'Аудит', icon: ClipboardList },
 ];

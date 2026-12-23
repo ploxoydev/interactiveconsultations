@@ -173,6 +173,32 @@ export default async function CabinetPage() {
           Обучающие программы и темы консультаций
         </h2>
 
+        {/* Open Free Course Card (accessible to ALL users) */}
+        <Link
+          href="/app/tehanaliz"
+          className="group block p-6 rounded-2xl border border-emerald-500/40 bg-gradient-to-br from-emerald-950/35 via-slate-900/90 to-slate-950 hover:border-emerald-400/70 transition-all shadow-lg"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-2">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-emerald-300 bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-0.5 rounded-full">
+              <Sparkles className="h-3 w-3" />
+              Бесплатно · Открыто для всех
+            </span>
+            <span className="text-xs font-mono text-slate-400">
+              8 модулей · 10 кейсов в тренажёре
+            </span>
+          </div>
+          <h3 className="text-lg font-bold text-white group-hover:text-emerald-300 transition-colors">
+            Практикум технического анализа
+          </h3>
+          <p className="text-xs text-slate-400 mt-1.5 max-w-3xl leading-relaxed">
+            Короткая теория → пример на графике → интерактивное задание → разбор. Свечи, тренд, уровни поддержки/сопротивления, ложные пробои, фигуры, индикаторы, Фибоначчи, риск-менеджмент и итоговый тренажёр из 10 графиков.
+          </p>
+          <div className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-400 group-hover:translate-x-1 transition-transform">
+            Открыть бесплатный курс
+            <ArrowRight className="h-3.5 w-3.5" />
+          </div>
+        </Link>
+
         {!topics?.length ? (
           <p className="text-slate-500">Темы ещё не добавлены.</p>
         ) : (

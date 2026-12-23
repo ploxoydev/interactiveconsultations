@@ -96,6 +96,10 @@ export async function middleware(request: NextRequest) {
   const topicMatch = pathname.match(/^\/app\/([^\/]+)(?:\/|$)/);
   if (topicMatch) {
     const topicSlug = topicMatch[1];
+    // Open free marketing course — accessible to ALL existing & new users
+    if (topicSlug === 'tehanaliz') {
+      return supabaseResponse;
+    }
     // Look up topic by slug to get topic_id
     const { data: topic } = await supabase
       .from('topics')
