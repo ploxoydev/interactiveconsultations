@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useEffect, useRef, memo } from 'react';
+import React, { useEffect, useRef, useState, memo } from 'react';
+import { Maximize2, Minimize2 } from 'lucide-react';
 
 interface TradingViewAdvancedChartProps {
   symbol: string;
@@ -36,9 +37,18 @@ function TradingViewAdvancedChartInner({
   symbol,
   interval = '1d',
   studies = ['STD;SMA'],
-  height = 560,
+  height = 640,
 }: TradingViewAdvancedChartProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsFullscreen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -48,8 +58,9 @@ function TradingViewAdvancedChartInner({
 
     const widgetContainer = document.createElement('div');
     widgetContainer.className = 'tradingview-widget-container__widget';
-    widgetContainer.style.height = `${height}px`;
+    widgetContainer.style.height = '100%';
     widgetContainer.style.width = '100%';
+    widgetContainer.style.minHeight = isFullscreen ? '100%' : `${height}px`;
     container.appendChild(widgetContainer);
 
     const script = document.createElement('script');
@@ -57,7 +68,9 @@ function TradingViewAdvancedChartInner({
     script.type = 'text/javascript';
     script.async = true;
     script.innerHTML = JSON.stringify({
-      autosize: true,
+      width: '100%',
+      height: isFullscreen ? '100%' : height,
+      autosize: isFullscreen,
       symbol: mapSymbolToTv(symbol),
       interval: mapIntervalToTv(interval),
       timezone: 'Etc/UTC',
@@ -84,14 +97,43 @@ function TradingViewAdvancedChartInner({
     return () => {
       container.innerHTML = '';
     };
-  }, [symbol, interval, studies, height]);
+  }, [symbol, interval, studies, height, isFullscreen]);
+
+  const wrapperClass = isFullscreen
+    ? 'fixed inset-0 z-50 bg-slate-950 p-3 flex flex-col'
+    : 'relative w-full';
 
   return (
-    <div
-      className="tradingview-widget-container rounded-xl overflow-hidden border border-slate-800 bg-slate-950"
-      style={{ height: `${height}px`, width: '100%' }}
-      ref={containerRef}
-    />
+    <div className={wrapperClass}>
+      <div className="flex justify-end mb-1.5">
+        <button
+          type="button"
+          onClick={() => setIsFullscreen((v) => !v)}
+          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 hover:border-emerald-500/50 text-[11px] font-medium text-slate-200 transition-colors"
+        >
+          {isFullscreen ? (
+            <>
+              <Minimize2 className="h-3.5 w-3.5 text-emerald-400" />
+              Свернуть (Esc)
+            </>
+          ) : (
+            <>
+              <Maximize2 className="h-3.5 w-3.5 text-emerald-400" />
+              На весь экран
+            </>
+          )}
+        </button>
+      </div>
+      <div
+        className="tradingview-widget-container rounded-xl overflow-hidden border border-slate-800 bg-slate-950 w-full flex-1"
+        style={
+          isFullscreen
+            ? { width: '100%', height: 'calc(100vh - 56px)', minHeight: 'calc(100vh - 56px)' }
+            : { width: '100%', height: `${height}px`, minHeight: `${height}px` }
+        }
+        ref={containerRef}
+      />
+    </div>
   );
 }
 

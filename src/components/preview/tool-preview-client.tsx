@@ -44,6 +44,15 @@ export type PreviewToolSlug =
   | 'journal'
   | 'replay';
 
+const TOOL_SHORT_LABEL: Record<PreviewToolSlug, string> = {
+  screener: 'Скринер',
+  'market-lab': 'Market Lab',
+  portfolio: 'Портфель',
+  options: 'Опционы',
+  journal: 'Журнал',
+  replay: 'Replay',
+};
+
 const TOOL_META: Record<
   PreviewToolSlug,
   { title: string; subtitle: string; targetPath: string; icon: React.ComponentType<{ className?: string }> }
@@ -208,7 +217,7 @@ export function ToolPreviewClient({ tool }: { tool: PreviewToolSlug }) {
                     : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
                 }`}
               >
-                {TOOL_META[slug].title.split(' ')[0]}
+                {TOOL_SHORT_LABEL[slug]}
               </Link>
             ))}
           </div>
@@ -272,7 +281,7 @@ export function ToolPreviewClient({ tool }: { tool: PreviewToolSlug }) {
               </Button>
             </CardHeader>
             <CardContent>
-              <TradingViewAdvancedChart symbol="QQQ" interval="1d" studies={['STD;SMA', 'STD;RSI']} height={520} />
+              <TradingViewAdvancedChart symbol="QQQ" interval="1d" studies={['STD;SMA', 'STD;RSI']} height={680} />
             </CardContent>
           </Card>
         )}

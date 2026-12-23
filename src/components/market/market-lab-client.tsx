@@ -626,7 +626,7 @@ export function MarketLabClient({ activeSessionId }: MarketLabClientProps) {
                   symbol={selectedSymbol}
                   interval={interval}
                   studies={tvStudies}
-                  height={560}
+                  height={660}
                 />
               ) : loadingChart && bars.length === 0 ? (
                 <div className="h-[440px] rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-center text-sm text-slate-400">
