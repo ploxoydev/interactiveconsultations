@@ -7,7 +7,7 @@ export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   // Public paths — no auth required
-  const publicPaths = ['/', '/login', '/api/auth'];
+  const publicPaths = ['/', '/login', '/preview', '/api/auth'];
   const isPublic =
     publicPaths.some((p) => pathname === p || pathname.startsWith(p + '/')) ||
     pathname.startsWith('/_next') ||

@@ -238,10 +238,11 @@ export default async function LandingPage() {
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {TOOLS.map((tool) => {
               const Icon = tool.icon;
+              const slug = tool.href.replace('/app/', '');
               return (
                 <Link
                   key={tool.href}
-                  href={targetHref(tool.href)}
+                  href={isAuthed ? tool.href : `/preview/${slug}`}
                   className="group p-6 rounded-2xl border border-slate-800 bg-slate-900/70 hover:border-emerald-500/40 transition-all space-y-3"
                 >
                   <div className="flex items-start justify-between gap-2">
@@ -257,7 +258,7 @@ export default async function LandingPage() {
                   </h3>
                   <p className="text-xs text-slate-400 leading-relaxed">{tool.desc}</p>
                   <div className="pt-1 inline-flex items-center gap-1 text-xs font-semibold text-emerald-400">
-                    {isAuthed ? 'Открыть' : 'Войти для использования'}
+                    {isAuthed ? 'Открыть' : 'Смотреть превью'}
                     <ArrowRight className="h-3.5 w-3.5 group-hover:translate-x-0.5 transition-transform" />
                   </div>
                 </Link>
