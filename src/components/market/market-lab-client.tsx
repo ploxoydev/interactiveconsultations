@@ -21,7 +21,28 @@ import {
   LightweightCandlestickChart,
   type ChartPriceLevel,
 } from '@/components/market/lightweight-candlestick-chart';
+import { TradingViewAdvancedChart } from '@/components/market/tradingview-advanced-chart';
 import type { DataProvenance, HistoricalBar, QuoteData } from '@/lib/market/provider';
+
+const STORAGE_LEVELS_KEY = 'alpha_marketlab_levels_v1';
+const STORAGE_PREFS_KEY = 'alpha_marketlab_prefs_v1';
+const STORAGE_WATCHLIST_KEY = 'alpha_marketlab_watchlist_v1';
+
+const TV_STUDY_OPTIONS = [
+  { id: 'STD;SMA', label: 'SMA' },
+  { id: 'STD;EMA', label: 'EMA' },
+  { id: 'STD;RSI', label: 'RSI' },
+  { id: 'STD;MACD', label: 'MACD' },
+  { id: 'STD;Bollinger_Bands', label: 'Bollinger' },
+  { id: 'STD;Volume', label: 'Объём' },
+];
+
+const LEVEL_COLORS = [
+  { color: '#10b981', label: 'Поддержка' },
+  { color: '#ef4444', label: 'Сопротивление' },
+  { color: '#f59e0b', label: 'Цель / TP' },
+  { color: '#38bdf8', label: 'Ключевой 1H' },
+];
 
 interface MarketLabClientProps {
   activeSessionId?: string | null;
@@ -58,6 +79,8 @@ export function MarketLabClient({ activeSessionId }: MarketLabClientProps) {
   const [watchlist, setWatchlist] = useState<string[]>(DEFAULT_WATCHLIST);
   const [selectedSymbol, setSelectedSymbol] = useState('QQQ');
   const [customInput, setCustomInput] = useState('');
+  const [chartMode, setChartMode] = useState<'tradingview' | 'lightweight'>('tradingview');
+  const [tvStudies, setTvStudies] = useState<string[]>(['STD;SMA', 'STD;RSI']);
   const [interval, setInterval] = useState('1d');
   const [range, setRange] = useState('6mo');
   const [chartType, setChartType] = useState<'candles' | 'area'>('candles');
@@ -65,6 +88,7 @@ export function MarketLabClient({ activeSessionId }: MarketLabClientProps) {
   const [showSma20, setShowSma20] = useState(true);
   const [showSma50, setShowSma50] = useState(false);
   const [refreshSeconds, setRefreshSeconds] = useState(60);
+  const [prefsLoaded, setPrefsLoaded] = useState(false);
 
   const [bars, setBars] = useState<HistoricalBar[]>([]);
   const [provenance, setProvenance] = useState<DataProvenance | null>(null);
@@ -73,10 +97,87 @@ export function MarketLabClient({ activeSessionId }: MarketLabClientProps) {
   const [loadingChart, setLoadingChart] = useState(true);
   const [syncMsg, setSyncMsg] = useState<string | null>(null);
 
-  // Horizontal price levels
-  const [levels, setLevels] = useState<ChartPriceLevel[]>([]);
+  // Horizontal price levels persisted per symbol in localStorage
+  const [levelsBySymbol, setLevelsBySymbol] = useState<Record<string, ChartPriceLevel[]>>({});
+  const levels = levelsBySymbol[selectedSymbol] ?? [];
   const [levelPrice, setLevelPrice] = useState('');
   const [levelLabel, setLevelLabel] = useState('Поддержка / 1H');
+  const [levelColor, setLevelColor] = useState('#10b981');
+
+  // Hydrate saved levels, indicators & watchlist on mount
+  useEffect(() => {
+    try {
+      const savedLevels = localStorage.getItem(STORAGE_LEVELS_KEY);
+      if (savedLevels) setLevelsBySymbol(JSON.parse(savedLevels));
+
+      const savedWatchlist = localStorage.getItem(STORAGE_WATCHLIST_KEY);
+      if (savedWatchlist) {
+        const parsed = JSON.parse(savedWatchlist);
+        if (Array.isArray(parsed) && parsed.length > 0) setWatchlist(parsed);
+      }
+
+      const savedPrefs = localStorage.getItem(STORAGE_PREFS_KEY);
+      if (savedPrefs) {
+        const p = JSON.parse(savedPrefs);
+        if (p.chartMode === 'tradingview' || p.chartMode === 'lightweight') setChartMode(p.chartMode);
+        if (Array.isArray(p.tvStudies)) setTvStudies(p.tvStudies);
+        if (typeof p.interval === 'string') setInterval(p.interval);
+        if (typeof p.range === 'string') setRange(p.range);
+        if (p.chartType === 'candles' || p.chartType === 'area') setChartType(p.chartType);
+        if (typeof p.showVolume === 'boolean') setShowVolume(p.showVolume);
+        if (typeof p.showSma20 === 'boolean') setShowSma20(p.showSma20);
+        if (typeof p.showSma50 === 'boolean') setShowSma50(p.showSma50);
+        if (typeof p.selectedSymbol === 'string') setSelectedSymbol(p.selectedSymbol);
+      }
+    } catch {
+      // ignore storage errors
+    } finally {
+      setPrefsLoaded(true);
+    }
+  }, []);
+
+  // Persist levels per symbol
+  useEffect(() => {
+    if (!prefsLoaded) return;
+    try {
+      localStorage.setItem(STORAGE_LEVELS_KEY, JSON.stringify(levelsBySymbol));
+    } catch {
+      // ignore
+    }
+  }, [levelsBySymbol, prefsLoaded]);
+
+  // Persist watchlist
+  useEffect(() => {
+    if (!prefsLoaded) return;
+    try {
+      localStorage.setItem(STORAGE_WATCHLIST_KEY, JSON.stringify(watchlist));
+    } catch {
+      // ignore
+    }
+  }, [watchlist, prefsLoaded]);
+
+  // Persist chart mode & indicators
+  useEffect(() => {
+    if (!prefsLoaded) return;
+    try {
+      localStorage.setItem(
+        STORAGE_PREFS_KEY,
+        JSON.stringify({
+          chartMode,
+          tvStudies,
+          interval,
+          range,
+          chartType,
+          showVolume,
+          showSma20,
+          showSma50,
+          selectedSymbol,
+        })
+      );
+    } catch {
+      // ignore
+    }
+  }, [chartMode, tvStudies, interval, range, chartType, showVolume, showSma20, showSma50, selectedSymbol, prefsLoaded]);
 
   const fetchQuotes = useCallback(
     async (force = false) => {
@@ -144,16 +245,30 @@ export function MarketLabClient({ activeSessionId }: MarketLabClientProps) {
     e.preventDefault();
     const p = parseFloat(levelPrice);
     if (!Number.isFinite(p) || p <= 0) return;
-    setLevels((prev) => [
+    const nextLevel: ChartPriceLevel = {
+      id: `lvl-${Date.now()}`,
+      price: p,
+      label: levelLabel.trim() || `$${p}`,
+      color: levelColor,
+    };
+    setLevelsBySymbol((prev) => ({
       ...prev,
-      {
-        id: `lvl-${Date.now()}`,
-        price: p,
-        label: levelLabel.trim() || `$${p}`,
-        color: '#10b981',
-      },
-    ]);
+      [selectedSymbol]: [...(prev[selectedSymbol] ?? []), nextLevel],
+    }));
     setLevelPrice('');
+  }
+
+  function removeLevel(id: string) {
+    setLevelsBySymbol((prev) => ({
+      ...prev,
+      [selectedSymbol]: (prev[selectedSymbol] ?? []).filter((x) => x.id !== id),
+    }));
+  }
+
+  function toggleTvStudy(studyId: string) {
+    setTvStudies((prev) =>
+      prev.includes(studyId) ? prev.filter((s) => s !== studyId) : [...prev, studyId]
+    );
   }
 
   async function syncWithLiveSession() {
@@ -416,48 +531,104 @@ export function MarketLabClient({ activeSessionId }: MarketLabClientProps) {
                 </div>
               </div>
 
-              {/* Indicator Toggles */}
+              {/* Chart Mode Toggle & Indicator Toggles */}
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    onClick={() => setChartType((t) => (t === 'candles' ? 'area' : 'candles'))}
-                    className="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-slate-200 hover:border-slate-700"
-                  >
-                    Вид: {chartType === 'candles' ? 'Свечи' : 'Линия / Область'}
-                  </button>
-                  <button
-                    onClick={() => setShowVolume((v) => !v)}
-                    className={`px-2.5 py-1 rounded-lg border ${
-                      showVolume ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300' : 'bg-slate-950 border-slate-800 text-slate-400'
-                    }`}
-                  >
-                    Объём
-                  </button>
-                  <button
-                    onClick={() => setShowSma20((v) => !v)}
-                    className={`px-2.5 py-1 rounded-lg border ${
-                      showSma20 ? 'bg-sky-500/15 border-sky-500/40 text-sky-300' : 'bg-slate-950 border-slate-800 text-slate-400'
-                    }`}
-                  >
-                    SMA 20
-                  </button>
-                  <button
-                    onClick={() => setShowSma50((v) => !v)}
-                    className={`px-2.5 py-1 rounded-lg border ${
-                      showSma50 ? 'bg-amber-500/15 border-amber-500/40 text-amber-300' : 'bg-slate-950 border-slate-800 text-slate-400'
-                    }`}
-                  >
-                    SMA 50
-                  </button>
+                  {/* Chart Mode Switcher */}
+                  <div className="flex bg-slate-950 border border-slate-800 rounded-lg p-0.5 mr-1">
+                    <button
+                      onClick={() => setChartMode('tradingview')}
+                      className={`px-2.5 py-1 text-xs rounded-md font-semibold transition-colors ${
+                        chartMode === 'tradingview'
+                          ? 'bg-emerald-600 text-white'
+                          : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      TradingView (рисование)
+                    </button>
+                    <button
+                      onClick={() => setChartMode('lightweight')}
+                      className={`px-2.5 py-1 text-xs rounded-md font-semibold transition-colors ${
+                        chartMode === 'lightweight'
+                          ? 'bg-emerald-600 text-white'
+                          : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      Свечи + Уровни
+                    </button>
+                  </div>
+
+                  {chartMode === 'tradingview' ? (
+                    <>
+                      {TV_STUDY_OPTIONS.map((st) => {
+                        const active = tvStudies.includes(st.id);
+                        return (
+                          <button
+                            key={st.id}
+                            onClick={() => toggleTvStudy(st.id)}
+                            className={`px-2.5 py-1 rounded-lg border ${
+                              active
+                                ? 'bg-sky-500/15 border-sky-500/40 text-sky-300'
+                                : 'bg-slate-950 border-slate-800 text-slate-400'
+                            }`}
+                          >
+                            {st.label}
+                          </button>
+                        );
+                      })}
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        onClick={() => setChartType((t) => (t === 'candles' ? 'area' : 'candles'))}
+                        className="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-slate-200 hover:border-slate-700"
+                      >
+                        Вид: {chartType === 'candles' ? 'Свечи' : 'Линия / Область'}
+                      </button>
+                      <button
+                        onClick={() => setShowVolume((v) => !v)}
+                        className={`px-2.5 py-1 rounded-lg border ${
+                          showVolume ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300' : 'bg-slate-950 border-slate-800 text-slate-400'
+                        }`}
+                      >
+                        Объём
+                      </button>
+                      <button
+                        onClick={() => setShowSma20((v) => !v)}
+                        className={`px-2.5 py-1 rounded-lg border ${
+                          showSma20 ? 'bg-sky-500/15 border-sky-500/40 text-sky-300' : 'bg-slate-950 border-slate-800 text-slate-400'
+                        }`}
+                      >
+                        SMA 20
+                      </button>
+                      <button
+                        onClick={() => setShowSma50((v) => !v)}
+                        className={`px-2.5 py-1 rounded-lg border ${
+                          showSma50 ? 'bg-amber-500/15 border-amber-500/40 text-amber-300' : 'bg-slate-950 border-slate-800 text-slate-400'
+                        }`}
+                      >
+                        SMA 50
+                      </button>
+                    </>
+                  )}
                 </div>
                 <span className="text-slate-500 flex items-center gap-1">
                   <Activity className="h-3.5 w-3.5" />
-                  Клик по графику подставит цену в поле уровня
+                  {chartMode === 'tradingview'
+                    ? 'Панель рисования слева · индикаторы и уровни сохраняются'
+                    : 'Клик по графику подставит цену в поле уровня · сохраняется'}
                 </span>
               </div>
 
-              {/* Lightweight Charts Canvas */}
-              {loadingChart && bars.length === 0 ? (
+              {/* Active Chart Canvas */}
+              {chartMode === 'tradingview' ? (
+                <TradingViewAdvancedChart
+                  symbol={selectedSymbol}
+                  interval={interval}
+                  studies={tvStudies}
+                  height={560}
+                />
+              ) : loadingChart && bars.length === 0 ? (
                 <div className="h-[440px] rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-center text-sm text-slate-400">
                   Загрузка рыночных свечей {selectedSymbol}...
                 </div>
@@ -474,7 +645,7 @@ export function MarketLabClient({ activeSessionId }: MarketLabClientProps) {
                 />
               )}
 
-              {/* Horizontal Levels Builder */}
+              {/* Persistent Horizontal Levels Builder (per ticker) */}
               <div className="pt-2 border-t border-slate-800 space-y-3">
                 <form onSubmit={handleAddLevel} className="flex flex-wrap items-center gap-2">
                   <input
@@ -491,9 +662,25 @@ export function MarketLabClient({ activeSessionId }: MarketLabClientProps) {
                     placeholder="Комментарий уровня"
                     className="flex-1 min-w-[160px] rounded-lg bg-slate-950 border border-slate-800 px-3 py-1.5 text-xs text-slate-100"
                   />
+                  <select
+                    value={levelColor}
+                    onChange={(e) => {
+                      const next = e.target.value;
+                      setLevelColor(next);
+                      const preset = LEVEL_COLORS.find((c) => c.color === next);
+                      if (preset) setLevelLabel(`${preset.label} / 1H`);
+                    }}
+                    className="rounded-lg bg-slate-950 border border-slate-800 px-2.5 py-1.5 text-xs text-slate-200"
+                  >
+                    {LEVEL_COLORS.map((c) => (
+                      <option key={c.color} value={c.color}>
+                        {c.label}
+                      </option>
+                    ))}
+                  </select>
                   <Button type="submit" size="sm" className="gap-1">
                     <Plus className="h-3.5 w-3.5" />
-                    Поставить уровень
+                    Сохранить уровень
                   </Button>
                 </form>
 
@@ -504,11 +691,16 @@ export function MarketLabClient({ activeSessionId }: MarketLabClientProps) {
                         key={lvl.id}
                         className="inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-slate-950 border border-slate-800 text-xs"
                       >
-                        <span className="font-mono font-bold text-emerald-400">${lvl.price.toFixed(2)}</span>
+                        <span
+                          className="w-2 h-2 rounded-full shrink-0"
+                          style={{ backgroundColor: lvl.color }}
+                        />
+                        <span className="font-mono font-bold text-slate-100">${lvl.price.toFixed(2)}</span>
                         <span className="text-slate-300">{lvl.label}</span>
                         <button
-                          onClick={() => setLevels((prev) => prev.filter((x) => x.id !== lvl.id))}
+                          onClick={() => removeLevel(lvl.id)}
                           className="text-slate-500 hover:text-rose-400"
+                          title="Удалить уровень"
                         >
                           <Trash2 className="h-3 w-3" />
                         </button>

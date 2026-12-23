@@ -22,6 +22,7 @@ import {
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { PortfolioAnalyticsPanel } from '@/components/portfolio/portfolio-analytics-panel';
+import { RealPortfolioTracker } from '@/components/portfolio/real-portfolio-tracker';
 
 // ============================================================
 // Asset Model & Presets
@@ -145,6 +146,7 @@ const PRESETS = [
 ];
 
 export default function PortfolioTimeMachinePage() {
+  const [activeTab, setActiveTab] = useState<'tracker' | 'builder'>('tracker');
   // Input settings
   const [initialCapital, setInitialCapital] = useState<number>(10000);
   const [monthlyContribution, setMonthlyContribution] = useState<number>(500);
@@ -338,6 +340,35 @@ export default function PortfolioTimeMachinePage() {
         </Button>
       </div>
 
+      {/* Mode Switcher: Real Portfolio Tracker vs Interactive Builder */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-800 pb-4">
+        <button
+          onClick={() => setActiveTab('tracker')}
+          className={cn(
+            'px-4 py-2 rounded-xl text-xs font-semibold transition-all border',
+            activeTab === 'tracker'
+              ? 'bg-emerald-600/20 border-emerald-500/50 text-emerald-300'
+              : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
+          )}
+        >
+          Мой реальный портфель (P&amp;L и доли)
+        </button>
+        <button
+          onClick={() => setActiveTab('builder')}
+          className={cn(
+            'px-4 py-2 rounded-xl text-xs font-semibold transition-all border',
+            activeTab === 'builder'
+              ? 'bg-emerald-600/20 border-emerald-500/50 text-emerald-300'
+              : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
+          )}
+        >
+          Конструктор &amp; Машина времени
+        </button>
+      </div>
+
+      {activeTab === 'tracker' ? (
+        <RealPortfolioTracker />
+      ) : (
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         {/* Left Column (5 cols): Portfolio Setup & Allocation */}
         <div className="lg:col-span-5 space-y-6">
@@ -777,6 +808,7 @@ export default function PortfolioTimeMachinePage() {
           </div>
         </div>
       </div>
+      )}
 
       {/* Phase 3: Real Historical Backtest, Correlations, Saved Versions & Live Session Sync */}
       <PortfolioAnalyticsPanel

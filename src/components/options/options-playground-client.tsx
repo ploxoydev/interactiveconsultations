@@ -69,23 +69,29 @@ export function OptionsPlaygroundClient() {
 
   // Yahoo options chain
   const [loadingMarket, setLoadingMarket] = useState(false);
+  const [selectedExpTs, setSelectedExpTs] = useState<number | null>(null);
   const [chainInfo, setChainInfo] = useState<{
     available: boolean;
     expirationDate?: string | null;
+    expirationTimestamp?: number;
+    expirationDates?: { timestamp: number; date: string; dte: number }[];
     dte?: number;
     calls?: ChainOptionRow[];
     puts?: ChainOptionRow[];
     reason?: string;
   } | null>(null);
 
-  const loadUnderlyingAndChain = async (targetSym: string) => {
+  const loadUnderlyingAndChain = async (targetSym: string, expTs?: number | null) => {
     setLoadingMarket(true);
     try {
+      const chainUrl = expTs
+        ? `/api/options/chain?symbol=${encodeURIComponent(targetSym)}&date=${expTs}`
+        : `/api/options/chain?symbol=${encodeURIComponent(targetSym)}`;
       const [mktRes, chainRes] = await Promise.all([
-        fetch(`/api/market?symbols=${encodeURIComponent(targetSym)}`),
-        fetch(`/api/options/chain?symbol=${encodeURIComponent(targetSym)}`),
+        expTs ? Promise.resolve(null) : fetch(`/api/market?symbols=${encodeURIComponent(targetSym)}`),
+        fetch(chainUrl),
       ]);
-      if (mktRes.ok) {
+      if (mktRes && mktRes.ok) {
         const mktData = await mktRes.json();
         const q = mktData.quotes?.[targetSym];
         if (q?.price > 0) {
@@ -100,6 +106,15 @@ export function OptionsPlaygroundClient() {
       if (chainRes.ok) {
         const cd = await chainRes.json();
         setChainInfo(cd);
+        if (cd.expirationTimestamp) {
+          setSelectedExpTs(cd.expirationTimestamp);
+        }
+        if (cd.underlyingPrice > 0 && !expTs) {
+          const rounded = Number(cd.underlyingPrice.toFixed(2));
+          setSpotPrice(rounded);
+          setSpotInput(rounded);
+          setSpotSource('delayed');
+        }
       }
     } catch {
       // keep manual setup
@@ -692,16 +707,37 @@ export function OptionsPlaygroundClient() {
       {chainInfo && (
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm flex items-center justify-between">
+            <CardTitle className="text-sm flex flex-wrap items-center justify-between gap-2">
               <span className="flex items-center gap-2">
                 <Info className="h-4 w-4 text-emerald-400" />
                 Доска контрактов Yahoo Finance ({symbol})
               </span>
-              {chainInfo.available && chainInfo.expirationDate && (
-                <span className="text-xs font-mono text-slate-400 font-normal">
-                  Экспирация: {chainInfo.expirationDate} ({chainInfo.dte} DTE)
-                </span>
-              )}
+              <div className="flex items-center gap-2">
+                {chainInfo.available && chainInfo.expirationDates && chainInfo.expirationDates.length > 0 && (
+                  <select
+                    value={selectedExpTs ?? chainInfo.expirationTimestamp ?? ''}
+                    onChange={(e) => {
+                      const ts = Number(e.target.value);
+                      if (Number.isFinite(ts) && ts > 0) {
+                        setSelectedExpTs(ts);
+                        void loadUnderlyingAndChain(symbol, ts);
+                      }
+                    }}
+                    className="rounded-lg bg-slate-950 border border-slate-800 px-2.5 py-1 text-xs font-mono text-slate-200 font-normal"
+                  >
+                    {chainInfo.expirationDates.map((exp) => (
+                      <option key={exp.timestamp} value={exp.timestamp}>
+                        {exp.date} ({exp.dte} DTE)
+                      </option>
+                    ))}
+                  </select>
+                )}
+                {chainInfo.available && chainInfo.expirationDate && (
+                  <span className="text-xs font-mono text-emerald-400 font-normal hidden sm:inline">
+                    Delayed · {chainInfo.dte} DTE
+                  </span>
+                )}
+              </div>
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -711,32 +747,34 @@ export function OptionsPlaygroundClient() {
               <div className="grid md:grid-cols-2 gap-4 text-xs">
                 <div>
                   <div className="font-semibold text-emerald-400 mb-1.5">CALL-контракты (клик добавляет в стратегию)</div>
-                  <div className="space-y-1 max-h-48 overflow-y-auto">
+                  <div className="space-y-1 max-h-60 overflow-y-auto pr-1">
                     {(chainInfo.calls || []).map((c) => (
                       <button
                         key={c.contractSymbol}
                         onClick={() => addChainContract('call', c)}
-                        className="w-full flex justify-between px-3 py-1.5 rounded bg-slate-950 border border-slate-800 hover:border-emerald-500/40 font-mono"
+                        className="w-full grid grid-cols-4 items-center gap-1 px-3 py-1.5 rounded bg-slate-950 border border-slate-800 hover:border-emerald-500/40 font-mono text-left"
                       >
-                        <span className="text-white">Strike ${c.strike}</span>
+                        <span className="text-white font-bold">${c.strike}</span>
                         <span className="text-emerald-300">Mid ${c.mid}</span>
-                        <span className="text-slate-400">IV {c.iv ? `${(c.iv * 100).toFixed(0)}%` : 'n/a'}</span>
+                        <span className="text-slate-500 text-[10px]">{c.bid}/{c.ask}</span>
+                        <span className="text-slate-400 text-right">IV {c.iv ? `${(c.iv * 100).toFixed(0)}%` : '—'}</span>
                       </button>
                     ))}
                   </div>
                 </div>
                 <div>
                   <div className="font-semibold text-rose-400 mb-1.5">PUT-контракты (клик добавляет в стратегию)</div>
-                  <div className="space-y-1 max-h-48 overflow-y-auto">
+                  <div className="space-y-1 max-h-60 overflow-y-auto pr-1">
                     {(chainInfo.puts || []).map((p) => (
                       <button
                         key={p.contractSymbol}
                         onClick={() => addChainContract('put', p)}
-                        className="w-full flex justify-between px-3 py-1.5 rounded bg-slate-950 border border-slate-800 hover:border-rose-500/40 font-mono"
+                        className="w-full grid grid-cols-4 items-center gap-1 px-3 py-1.5 rounded bg-slate-950 border border-slate-800 hover:border-rose-500/40 font-mono text-left"
                       >
-                        <span className="text-white">Strike ${p.strike}</span>
+                        <span className="text-white font-bold">${p.strike}</span>
                         <span className="text-rose-300">Mid ${p.mid}</span>
-                        <span className="text-slate-400">IV {p.iv ? `${(p.iv * 100).toFixed(0)}%` : 'n/a'}</span>
+                        <span className="text-slate-500 text-[10px]">{p.bid}/{p.ask}</span>
+                        <span className="text-slate-400 text-right">IV {p.iv ? `${(p.iv * 100).toFixed(0)}%` : '—'}</span>
                       </button>
                     ))}
                   </div>
