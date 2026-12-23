@@ -26,6 +26,8 @@ export interface JournalEntry {
     strike: number;
     expiration: string;
   } | null;
+  screenshotUrl?: string | null;
+  consultantComment?: string | null;
   createdAt: string;
 }
 

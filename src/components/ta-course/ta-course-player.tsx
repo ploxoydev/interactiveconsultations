@@ -160,6 +160,37 @@ export function TaCoursePlayer({ course, initialProgress, isAdmin }: TaCoursePla
         </div>
       </div>
 
+      {/* Completion Certificate / Marketing CTA when all 8 modules are passed */}
+      {overallStats.passedCount >= overallStats.total && overallStats.total > 0 && (
+        <div className="rounded-2xl border border-emerald-500/50 bg-gradient-to-r from-emerald-950/60 via-slate-900 to-cyan-950/40 p-6 flex flex-wrap items-center justify-between gap-4 shadow-xl">
+          <div className="space-y-1.5 max-w-2xl">
+            <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-300">
+              <Trophy className="h-4 w-4 text-amber-300" />
+              Курс полностью пройден · 100%
+            </div>
+            <h2 className="text-xl font-bold text-white">
+              Поздравляем! Вы прошли «Практикум технического анализа»
+            </h2>
+            <p className="text-xs text-slate-300 leading-relaxed">
+              Переходите к основным программам («Основы инвестирования» и «Дейтрейдинг опционами: 0–1 DTE»), ведите реальный торговый журнал или запишитесь на индивидуальную консультацию с разбором ваших сделок.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2.5 shrink-0">
+            <Link href="/app/journal">
+              <Button variant="outline" size="sm" className="text-xs">
+                Открыть торговый журнал
+              </Button>
+            </Link>
+            <Link href="/app/workspace">
+              <Button size="sm" className="text-xs gap-1.5">
+                К консультации и программам
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Button>
+            </Link>
+          </div>
+        </div>
+      )}
+
       <div className="grid lg:grid-cols-12 gap-6 items-start">
         {/* Left Sidebar: 8 Modules with 70% Unlock Gate */}
         <aside className="lg:col-span-4 space-y-2.5">

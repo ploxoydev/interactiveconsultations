@@ -104,80 +104,103 @@ export function MarketLabClient({ activeSessionId }: MarketLabClientProps) {
   const [levelLabel, setLevelLabel] = useState('Поддержка / 1H');
   const [levelColor, setLevelColor] = useState('#10b981');
 
-  // Hydrate saved levels, indicators & watchlist on mount
+  // Hydrate saved levels, indicators & watchlist from server (/api/market-lab/state) with localStorage fallback
   useEffect(() => {
-    try {
-      const savedLevels = localStorage.getItem(STORAGE_LEVELS_KEY);
-      if (savedLevels) setLevelsBySymbol(JSON.parse(savedLevels));
-
-      const savedWatchlist = localStorage.getItem(STORAGE_WATCHLIST_KEY);
-      if (savedWatchlist) {
-        const parsed = JSON.parse(savedWatchlist);
-        if (Array.isArray(parsed) && parsed.length > 0) setWatchlist(parsed);
+    let active = true;
+    (async () => {
+      try {
+        const res = await fetch('/api/market-lab/state', { cache: 'no-store' });
+        if (res.ok) {
+          const data = await res.json();
+          const st = data.state;
+          if (active && st) {
+            if (st.levelsBySymbol && typeof st.levelsBySymbol === 'object') {
+              setLevelsBySymbol(st.levelsBySymbol);
+            }
+            if (Array.isArray(st.watchlist) && st.watchlist.length > 0) {
+              setWatchlist(st.watchlist);
+            }
+            const p = st.prefs || {};
+            if (p.chartMode === 'tradingview' || p.chartMode === 'lightweight') setChartMode(p.chartMode);
+            if (Array.isArray(p.tvStudies)) setTvStudies(p.tvStudies);
+            if (typeof p.interval === 'string') setInterval(p.interval);
+            if (typeof p.range === 'string') setRange(p.range);
+            if (p.chartType === 'candles' || p.chartType === 'area') setChartType(p.chartType);
+            if (typeof p.showVolume === 'boolean') setShowVolume(p.showVolume);
+            if (typeof p.showSma20 === 'boolean') setShowSma20(p.showSma20);
+            if (typeof p.showSma50 === 'boolean') setShowSma50(p.showSma50);
+            if (typeof p.selectedSymbol === 'string') setSelectedSymbol(p.selectedSymbol);
+            setPrefsLoaded(true);
+            return;
+          }
+        }
+      } catch {
+        // fallback to localStorage
       }
+      try {
+        const savedLevels = localStorage.getItem(STORAGE_LEVELS_KEY);
+        if (active && savedLevels) setLevelsBySymbol(JSON.parse(savedLevels));
 
-      const savedPrefs = localStorage.getItem(STORAGE_PREFS_KEY);
-      if (savedPrefs) {
-        const p = JSON.parse(savedPrefs);
-        if (p.chartMode === 'tradingview' || p.chartMode === 'lightweight') setChartMode(p.chartMode);
-        if (Array.isArray(p.tvStudies)) setTvStudies(p.tvStudies);
-        if (typeof p.interval === 'string') setInterval(p.interval);
-        if (typeof p.range === 'string') setRange(p.range);
-        if (p.chartType === 'candles' || p.chartType === 'area') setChartType(p.chartType);
-        if (typeof p.showVolume === 'boolean') setShowVolume(p.showVolume);
-        if (typeof p.showSma20 === 'boolean') setShowSma20(p.showSma20);
-        if (typeof p.showSma50 === 'boolean') setShowSma50(p.showSma50);
-        if (typeof p.selectedSymbol === 'string') setSelectedSymbol(p.selectedSymbol);
+        const savedWatchlist = localStorage.getItem(STORAGE_WATCHLIST_KEY);
+        if (active && savedWatchlist) {
+          const parsed = JSON.parse(savedWatchlist);
+          if (Array.isArray(parsed) && parsed.length > 0) setWatchlist(parsed);
+        }
+
+        const savedPrefs = localStorage.getItem(STORAGE_PREFS_KEY);
+        if (active && savedPrefs) {
+          const p = JSON.parse(savedPrefs);
+          if (p.chartMode === 'tradingview' || p.chartMode === 'lightweight') setChartMode(p.chartMode);
+          if (Array.isArray(p.tvStudies)) setTvStudies(p.tvStudies);
+          if (typeof p.interval === 'string') setInterval(p.interval);
+          if (typeof p.range === 'string') setRange(p.range);
+          if (p.chartType === 'candles' || p.chartType === 'area') setChartType(p.chartType);
+          if (typeof p.showVolume === 'boolean') setShowVolume(p.showVolume);
+          if (typeof p.showSma20 === 'boolean') setShowSma20(p.showSma20);
+          if (typeof p.showSma50 === 'boolean') setShowSma50(p.showSma50);
+          if (typeof p.selectedSymbol === 'string') setSelectedSymbol(p.selectedSymbol);
+        }
+      } catch {
+        // ignore storage errors
+      } finally {
+        if (active) setPrefsLoaded(true);
       }
-    } catch {
-      // ignore storage errors
-    } finally {
-      setPrefsLoaded(true);
-    }
+    })();
+    return () => {
+      active = false;
+    };
   }, []);
 
-  // Persist levels per symbol
+  // Persist levels, watchlist & chart prefs to localStorage AND Supabase
   useEffect(() => {
     if (!prefsLoaded) return;
+    const prefs = {
+      chartMode,
+      tvStudies,
+      interval,
+      range,
+      chartType,
+      showVolume,
+      showSma20,
+      showSma50,
+      selectedSymbol,
+    };
     try {
       localStorage.setItem(STORAGE_LEVELS_KEY, JSON.stringify(levelsBySymbol));
-    } catch {
-      // ignore
-    }
-  }, [levelsBySymbol, prefsLoaded]);
-
-  // Persist watchlist
-  useEffect(() => {
-    if (!prefsLoaded) return;
-    try {
       localStorage.setItem(STORAGE_WATCHLIST_KEY, JSON.stringify(watchlist));
+      localStorage.setItem(STORAGE_PREFS_KEY, JSON.stringify(prefs));
     } catch {
       // ignore
     }
-  }, [watchlist, prefsLoaded]);
-
-  // Persist chart mode & indicators
-  useEffect(() => {
-    if (!prefsLoaded) return;
-    try {
-      localStorage.setItem(
-        STORAGE_PREFS_KEY,
-        JSON.stringify({
-          chartMode,
-          tvStudies,
-          interval,
-          range,
-          chartType,
-          showVolume,
-          showSma20,
-          showSma50,
-          selectedSymbol,
-        })
-      );
-    } catch {
-      // ignore
-    }
-  }, [chartMode, tvStudies, interval, range, chartType, showVolume, showSma20, showSma50, selectedSymbol, prefsLoaded]);
+    const timer = window.setTimeout(() => {
+      void fetch('/api/market-lab/state', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ levelsBySymbol, watchlist, prefs }),
+      }).catch(() => {});
+    }, 600);
+    return () => window.clearTimeout(timer);
+  }, [levelsBySymbol, watchlist, chartMode, tvStudies, interval, range, chartType, showVolume, showSma20, showSma50, selectedSymbol, prefsLoaded]);
 
   const fetchQuotes = useCallback(
     async (force = false) => {

@@ -82,14 +82,21 @@ function fmtUsd(val: number, showSign = false): string {
   return `${val < 0 ? '-' : ''}$${str}`;
 }
 
-export function RealPortfolioTracker() {
-  const [positions, setPositions] = useState<PortfolioPosition[]>(DEFAULT_POSITIONS);
+export function RealPortfolioTracker({
+  clientId,
+  readOnly = false,
+}: {
+  clientId?: string;
+  readOnly?: boolean;
+} = {}) {
+  const [positions, setPositions] = useState<PortfolioPosition[]>(clientId ? [] : DEFAULT_POSITIONS);
   const [hydrated, setHydrated] = useState(false);
 
   const [quotes, setQuotes] = useState<Record<string, QuoteInfo>>({});
   const [sectors, setSectors] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
   const [lastUpdated, setLastUpdated] = useState<string | null>(null);
+  const [spyChangePct, setSpyChangePct] = useState<number | null>(null);
 
   // Add position form
   const [newSymbol, setNewSymbol] = useState('');
@@ -103,32 +110,64 @@ export function RealPortfolioTracker() {
   const [editAvgPrice, setEditAvgPrice] = useState('');
   const [editSector, setEditSector] = useState('');
 
+  // Hydrate from server (/api/portfolio/positions) with localStorage fallback
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) setPositions(parsed);
+    let active = true;
+    (async () => {
+      try {
+        const url = clientId
+          ? `/api/portfolio/positions?clientId=${encodeURIComponent(clientId)}`
+          : '/api/portfolio/positions';
+        const res = await fetch(url, { cache: 'no-store' });
+        if (res.ok) {
+          const data = await res.json();
+          if (active && Array.isArray(data.positions) && data.positions.length > 0) {
+            setPositions(data.positions);
+            setHydrated(true);
+            return;
+          }
+        }
+      } catch {
+        // ignore network errors
       }
-    } catch {
-      // ignore
-    } finally {
-      setHydrated(true);
-    }
-  }, []);
+      if (!clientId) {
+        try {
+          const saved = localStorage.getItem(STORAGE_KEY);
+          if (saved) {
+            const parsed = JSON.parse(saved);
+            if (active && Array.isArray(parsed)) setPositions(parsed);
+          }
+        } catch {
+          // ignore
+        }
+      }
+      if (active) setHydrated(true);
+    })();
+    return () => {
+      active = false;
+    };
+  }, [clientId]);
 
   useEffect(() => {
-    if (!hydrated) return;
+    if (!hydrated || readOnly) return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(positions));
     } catch {
       // ignore
     }
-  }, [positions, hydrated]);
+    const timer = window.setTimeout(() => {
+      void fetch('/api/portfolio/positions', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ positions }),
+      }).catch(() => {});
+    }, 500);
+    return () => window.clearTimeout(timer);
+  }, [positions, hydrated, readOnly]);
 
   const fetchMarket = useCallback(
     async (force = false) => {
-      const syms = Array.from(new Set(positions.map((p) => p.symbol.toUpperCase()).filter(Boolean)));
+      const syms = Array.from(new Set([...positions.map((p) => p.symbol.toUpperCase()).filter(Boolean), 'SPY']));
       if (syms.length === 0) return;
 
       setLoading(true);
@@ -156,6 +195,10 @@ export function RealPortfolioTracker() {
           if (f?.sector) {
             nextSectors[s] = f.sector;
           }
+        }
+
+        if (typeof data.quotes?.SPY?.changePct === 'number') {
+          setSpyChangePct(Number(data.quotes.SPY.changePct));
         }
 
         setQuotes((prev) => ({ ...prev, ...nextQuotes }));
@@ -352,6 +395,11 @@ export function RealPortfolioTracker() {
             >
               {summary.dayPnlPct >= 0 ? '+' : ''}
               {summary.dayPnlPct.toFixed(2)}% за сегодня
+              {spyChangePct !== null && (
+                <span className="text-slate-400 ml-1.5">
+                  (SPY: {spyChangePct >= 0 ? '+' : ''}{spyChangePct.toFixed(2)}%)
+                </span>
+              )}
             </div>
           </CardContent>
         </Card>
@@ -388,6 +436,7 @@ export function RealPortfolioTracker() {
       </div>
 
       {/* Add Position Form */}
+      {!readOnly && (
       <Card className="bg-slate-900/80 border-slate-800">
         <CardHeader className="pb-3 flex flex-row items-center justify-between gap-2">
           <CardTitle className="text-sm flex items-center gap-2">
@@ -453,6 +502,7 @@ export function RealPortfolioTracker() {
           </form>
         </CardContent>
       </Card>
+      )}
 
       {/* Positions Table */}
       <Card className="bg-slate-900/80 border-slate-800">

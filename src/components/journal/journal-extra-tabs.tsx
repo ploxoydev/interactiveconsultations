@@ -233,6 +233,7 @@ export function JournalScoutingTab({
 }) {
   const key = `alpha_journal_scouting_${storageScope}`;
   const [ideas, setIdeas] = useState<ScoutingIdea[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [symbol, setSymbol] = useState('');
   const [direction, setDirection] = useState<'long' | 'short'>('long');
   const [entry, setEntry] = useState('');
@@ -241,21 +242,52 @@ export function JournalScoutingTab({
   const [note, setNote] = useState('');
 
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem(key);
-      if (raw) setIdeas(JSON.parse(raw));
-    } catch {
-      // ignore
-    }
-  }, [key]);
+    let active = true;
+    (async () => {
+      try {
+        const qs = storageScope !== 'self' ? `?clientId=${encodeURIComponent(storageScope)}` : '';
+        const res = await fetch(`/api/journal/extras${qs}`, { cache: 'no-store' });
+        if (res.ok) {
+          const data = await res.json();
+          if (active && Array.isArray(data.ideas)) {
+            setIdeas(data.ideas);
+            setLoaded(true);
+            return;
+          }
+        }
+      } catch {
+        // fallback below
+      }
+      try {
+        const raw = localStorage.getItem(key);
+        if (active && raw) setIdeas(JSON.parse(raw));
+      } catch {
+        // ignore
+      } finally {
+        if (active) setLoaded(true);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [key, storageScope]);
 
   useEffect(() => {
+    if (!loaded || storageScope !== 'self') return;
     try {
       localStorage.setItem(key, JSON.stringify(ideas));
     } catch {
       // ignore
     }
-  }, [key, ideas]);
+    const timer = window.setTimeout(() => {
+      void fetch('/api/journal/extras', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: 'ideas', items: ideas }),
+      }).catch(() => {});
+    }, 500);
+    return () => window.clearTimeout(timer);
+  }, [key, ideas, loaded, storageScope]);
 
   const handleAdd = (e: React.FormEvent) => {
     e.preventDefault();
@@ -411,26 +443,58 @@ interface EquitySnapshot {
 export function JournalSnapshotsTab({ storageScope }: { storageScope: string }) {
   const key = `alpha_journal_snapshots_${storageScope}`;
   const [snapshots, setSnapshots] = useState<EquitySnapshot[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [date, setDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [equity, setEquity] = useState('');
   const [note, setNote] = useState('');
 
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem(key);
-      if (raw) setSnapshots(JSON.parse(raw));
-    } catch {
-      // ignore
-    }
-  }, [key]);
+    let active = true;
+    (async () => {
+      try {
+        const qs = storageScope !== 'self' ? `?clientId=${encodeURIComponent(storageScope)}` : '';
+        const res = await fetch(`/api/journal/extras${qs}`, { cache: 'no-store' });
+        if (res.ok) {
+          const data = await res.json();
+          if (active && Array.isArray(data.snapshots)) {
+            setSnapshots(data.snapshots);
+            setLoaded(true);
+            return;
+          }
+        }
+      } catch {
+        // fallback below
+      }
+      try {
+        const raw = localStorage.getItem(key);
+        if (active && raw) setSnapshots(JSON.parse(raw));
+      } catch {
+        // ignore
+      } finally {
+        if (active) setLoaded(true);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [key, storageScope]);
 
   useEffect(() => {
+    if (!loaded || storageScope !== 'self') return;
     try {
       localStorage.setItem(key, JSON.stringify(snapshots));
     } catch {
       // ignore
     }
-  }, [key, snapshots]);
+    const timer = window.setTimeout(() => {
+      void fetch('/api/journal/extras', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: 'snapshots', items: snapshots }),
+      }).catch(() => {});
+    }, 500);
+    return () => window.clearTimeout(timer);
+  }, [key, snapshots, loaded, storageScope]);
 
   const sorted = useMemo(
     () => [...snapshots].sort((a, b) => a.date.localeCompare(b.date)),

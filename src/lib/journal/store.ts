@@ -84,6 +84,8 @@ export async function listJournalEntries(
     mistakes: Array.isArray(row.mistakes) ? (row.mistakes as string[]) : [],
     lessonsLearned: String(row.lessons_learned ?? ''),
     optionContract: (row.option_contract as JournalEntry['optionContract']) ?? null,
+    screenshotUrl: row.screenshot_url ? String(row.screenshot_url) : null,
+    consultantComment: row.consultant_comment ? String(row.consultant_comment) : null,
     createdAt: String(row.created_at),
   }));
 }
@@ -125,6 +127,8 @@ export async function createJournalEntry(
       mistakes: entry.mistakes,
       lessons_learned: entry.lessonsLearned,
       option_contract: entry.optionContract ?? null,
+      screenshot_url: entry.screenshotUrl ?? null,
+      consultant_comment: entry.consultantComment ?? null,
     })
     .select()
     .single();
@@ -151,5 +155,28 @@ export async function deleteJournalEntry(
   let query = supabase.from('trading_journal_entries').delete().eq('id', id);
   if (role !== 'admin') query = query.eq('user_id', userId);
   const { error } = await query;
+  return !error;
+}
+
+export async function updateJournalConsultantComment(
+  id: string,
+  comment: string
+): Promise<boolean> {
+  if (IS_DEV_MOCK) {
+    const items = loadDevJournal();
+    const idx = items.findIndex((e) => e.id === id);
+    if (idx === -1) return false;
+    items[idx] = { ...items[idx], consultantComment: comment };
+    saveDevJournal(items);
+    return true;
+  }
+
+  const db = process.env.SUPABASE_SERVICE_ROLE_KEY
+    ? createAdminClient()
+    : await createServerClient();
+  const { error } = await db
+    .from('trading_journal_entries')
+    .update({ consultant_comment: comment })
+    .eq('id', id);
   return !error;
 }

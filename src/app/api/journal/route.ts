@@ -29,6 +29,7 @@ const createEntrySchema = z.object({
     })
     .nullable()
     .optional(),
+  screenshotUrl: z.string().max(2000).nullable().optional(),
 });
 
 export async function GET(req: NextRequest) {
@@ -81,6 +82,7 @@ export async function POST(req: NextRequest) {
       mistakes: parsed.data.mistakes,
       lessonsLearned: parsed.data.lessonsLearned,
       optionContract: parsed.data.optionContract ?? null,
+      screenshotUrl: parsed.data.screenshotUrl ?? null,
     });
 
     const all = await listJournalEntries(user.id, user.role);

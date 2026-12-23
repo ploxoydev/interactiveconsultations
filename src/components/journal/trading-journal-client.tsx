@@ -14,6 +14,8 @@ import {
   Camera,
   Download,
   Search,
+  Printer,
+  MessageSquare,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -28,6 +30,8 @@ import {
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { FileUploadButton } from '@/components/ui/file-upload-button';
+import { isImageUrl, getFileDisplayName } from '@/lib/attachments';
 import {
   JournalCalendarTab,
   JournalScoutingTab,
@@ -94,7 +98,12 @@ export function TradingJournalClient({
   const [optionType, setOptionType] = useState<'call' | 'put'>('call');
   const [strike, setStrike] = useState('500');
   const [expiration, setExpiration] = useState(() => new Date().toISOString().split('T')[0]);
+  const [screenshotUrl, setScreenshotUrl] = useState('');
   const [saving, setSaving] = useState(false);
+
+  // Consultant comment drafts (admin viewing client journal)
+  const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
+  const [savingCommentId, setSavingCommentId] = useState<string | null>(null);
 
   const loadJournal = useCallback(async () => {
     setLoading(true);
@@ -158,6 +167,7 @@ export function TradingJournalClient({
             instrument === 'option'
               ? { optionType, strike: Number(strike) || 100, expiration }
               : null,
+          screenshotUrl: screenshotUrl.trim() || null,
         }),
       });
       if (res.ok) {
@@ -169,6 +179,7 @@ export function TradingJournalClient({
         setExitReasoning('');
         setSelectedMistakes([]);
         setLessonsLearned('');
+        setScreenshotUrl('');
         setActiveTab('trades');
       }
     } finally {
@@ -182,6 +193,25 @@ export function TradingJournalClient({
       const data = await res.json();
       setEntries((prev) => prev.filter((e) => e.id !== id));
       if (data.analytics) setAnalytics(data.analytics);
+    }
+  }
+
+  async function handleSaveComment(id: string) {
+    const text = (commentDrafts[id] ?? '').trim();
+    setSavingCommentId(id);
+    try {
+      const res = await fetch(`/api/journal/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ consultantComment: text }),
+      });
+      if (res.ok) {
+        setEntries((prev) =>
+          prev.map((e) => (e.id === id ? { ...e, consultantComment: text } : e))
+        );
+      }
+    } finally {
+      setSavingCommentId(null);
     }
   }
 
@@ -255,12 +285,18 @@ export function TradingJournalClient({
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2 print:hidden">
           {entries.length > 0 && (
-            <Button variant="outline" size="sm" onClick={exportCsv} className="gap-1.5 text-xs">
-              <Download className="h-3.5 w-3.5" />
-              Экспорт CSV
-            </Button>
+            <>
+              <Button variant="outline" size="sm" onClick={() => window.print()} className="gap-1.5 text-xs">
+                <Printer className="h-3.5 w-3.5" />
+                Отчёт PDF
+              </Button>
+              <Button variant="outline" size="sm" onClick={exportCsv} className="gap-1.5 text-xs">
+                <Download className="h-3.5 w-3.5" />
+                Экспорт CSV
+              </Button>
+            </>
           )}
           {!readOnly && (
             <Button size="sm" onClick={() => setShowForm((v) => !v)} className="gap-1.5">
@@ -381,6 +417,16 @@ export function TradingJournalClient({
                     );
                   })}
                 </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <span className="text-slate-400">Скриншот графика / входа (необязательно):</span>
+                <FileUploadButton
+                  value={screenshotUrl}
+                  onUploadComplete={(url) => setScreenshotUrl(url)}
+                  onClear={() => setScreenshotUrl('')}
+                  label="Прикрепить скриншот сделки (PNG / JPG / PDF)"
+                />
               </div>
 
               <div className="flex justify-end gap-2">
@@ -507,6 +553,54 @@ export function TradingJournalClient({
                             {m}
                           </span>
                         ))}
+                      </div>
+                    )}
+                    {entry.screenshotUrl && (
+                      <div className="space-y-1 pt-1">
+                        <a
+                          href={entry.screenshotUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-emerald-400 hover:underline text-[11px]"
+                        >
+                          Скриншот: {getFileDisplayName(entry.screenshotUrl)}
+                        </a>
+                        {isImageUrl(entry.screenshotUrl) && (
+                          <div className="rounded-lg overflow-hidden border border-slate-800 max-h-56 bg-slate-950">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img src={entry.screenshotUrl} alt="Скриншот сделки" className="max-h-56 w-auto object-contain" />
+                          </div>
+                        )}
+                      </div>
+                    )}
+                    {entry.consultantComment && !readOnly && (
+                      <div className="p-2.5 rounded-lg bg-emerald-950/30 border border-emerald-500/30 text-[11px] text-emerald-100">
+                        <div className="font-semibold text-emerald-300 flex items-center gap-1 mb-0.5">
+                          <MessageSquare className="h-3 w-3" />
+                          Комментарий консультанта:
+                        </div>
+                        <p className="whitespace-pre-wrap">{entry.consultantComment}</p>
+                      </div>
+                    )}
+                    {readOnly && (
+                      <div className="pt-2 border-t border-slate-800/80 flex flex-wrap items-center gap-2 print:hidden">
+                        <input
+                          value={commentDrafts[entry.id] ?? entry.consultantComment ?? ''}
+                          onChange={(e) =>
+                            setCommentDrafts((prev) => ({ ...prev, [entry.id]: e.target.value }))
+                          }
+                          placeholder="Комментарий консультанта к сделке..."
+                          className="flex-1 min-w-[200px] rounded-lg bg-slate-950 border border-slate-800 px-3 py-1.5 text-xs text-slate-100"
+                        />
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={savingCommentId === entry.id}
+                          onClick={() => void handleSaveComment(entry.id)}
+                          className="h-7 text-[11px]"
+                        >
+                          {savingCommentId === entry.id ? 'Сохранение...' : 'Сохранить'}
+                        </Button>
                       </div>
                     )}
                   </CardContent>

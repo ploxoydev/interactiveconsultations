@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Save, Plus, Trash2, CheckCircle2 } from 'lucide-react';
+import { Save, Plus, Trash2, CheckCircle2, BarChart3, DownloadCloud, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -10,8 +10,10 @@ import {
   type ChartToolMode,
   type ChartUserMark,
 } from '@/components/ta-course/interactive-chart';
+import type { TaFunnelSummary } from '@/lib/ta-course/store';
 import {
   TA_TASK_TYPE_LABELS,
+  type OhlcCandle,
   type TaCourseData,
   type TaFibAnswer,
   type TaLineAnswer,
@@ -24,15 +26,21 @@ import {
 
 interface AdminTaEditorProps {
   initialCourse: TaCourseData;
+  funnel?: TaFunnelSummary;
 }
 
-export function AdminTaEditor({ initialCourse }: AdminTaEditorProps) {
+export function AdminTaEditor({ initialCourse, funnel }: AdminTaEditorProps) {
   const [course, setCourse] = useState<TaCourseData>(initialCourse);
   const [modIdx, setModIdx] = useState(0);
   const [taskIdx, setTaskIdx] = useState(0);
   const [pendingPoint, setPendingPoint] = useState<{ candleIndex: number; price: number } | null>(null);
   const [saving, setSaving] = useState(false);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
+
+  // Real ticker candles import
+  const [importTicker, setImportTicker] = useState('QQQ');
+  const [importInterval, setImportInterval] = useState('1d');
+  const [importing, setImporting] = useState(false);
 
   const activeMod = course.modules[modIdx];
   const activeTask = activeMod?.tasks[taskIdx];
@@ -80,6 +88,47 @@ export function AdminTaEditor({ initialCourse }: AdminTaEditorProps) {
       ),
     }));
     setTaskIdx(Math.max(0, ti - 1));
+  };
+
+  const handleImportCandles = async () => {
+    const sym = importTicker.trim().toUpperCase();
+    if (!sym || !activeTask) return;
+    setImporting(true);
+    setSavedMsg(null);
+    try {
+      const range = importInterval === '1h' ? '1mo' : '3mo';
+      const res = await fetch(
+        `/api/market/history?symbol=${encodeURIComponent(sym)}&range=${range}&interval=${importInterval}`
+      );
+      if (!res.ok) throw new Error('Не удалось загрузить свечи');
+      const data = await res.json();
+      const rawBars = Array.isArray(data.bars) ? data.bars : [];
+      if (rawBars.length < 10) {
+        setSavedMsg(`Недостаточно свечей для ${sym}`);
+        return;
+      }
+      const slice: OhlcCandle[] = rawBars.slice(-20).map((b: Record<string, number>) => ({
+        open: Number(Number(b.open).toFixed(2)),
+        high: Number(Number(b.high).toFixed(2)),
+        low: Number(Number(b.low).toFixed(2)),
+        close: Number(Number(b.close).toFixed(2)),
+        volume: Math.round(Number(b.volume ?? 0)),
+      }));
+      updateTask((t) => ({
+        ...t,
+        chart: {
+          ...(t.chart ?? { title: `${sym} (${importInterval})`, timeframe: importInterval, candles: slice }),
+          title: `${sym} (${importInterval})`,
+          timeframe: importInterval,
+          candles: slice,
+        },
+      }));
+      setSavedMsg(`Загружено ${slice.length} реальных свечей ${sym} (${importInterval}). Не забудьте нажать «Сохранить изменения».`);
+    } catch {
+      setSavedMsg('Ошибка при импорте свечей из Yahoo Finance.');
+    } finally {
+      setImporting(false);
+    }
   };
 
   const handleSave = async () => {
@@ -228,6 +277,33 @@ export function AdminTaEditor({ initialCourse }: AdminTaEditorProps) {
           <CheckCircle2 className="h-4 w-4" />
           {savedMsg}
         </div>
+      )}
+
+      {/* Funnel Analytics Summary */}
+      {funnel && (
+        <Card className="bg-slate-900/80 border-slate-800">
+          <CardHeader className="pb-2 flex flex-row flex-wrap items-center justify-between gap-2">
+            <CardTitle className="text-sm flex items-center gap-2">
+              <BarChart3 className="h-4 w-4 text-emerald-400" />
+              Воронка прохождения бесплатного курса ТА
+            </CardTitle>
+            <div className="flex items-center gap-3 text-xs font-mono">
+              <span className="text-slate-300">Начали: <strong className="text-white">{funnel.totalLearners}</strong></span>
+              <span className="text-emerald-400">Завершили все 8: <strong>{funnel.completedCourse}</strong></span>
+            </div>
+          </CardHeader>
+          <CardContent className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
+            {funnel.byModule.map((m) => (
+              <div key={m.moduleId} className="p-2.5 rounded-lg bg-slate-950 border border-slate-800 text-xs">
+                <div className="font-mono text-[10px] text-slate-500">Модуль {m.order}</div>
+                <div className="font-mono font-bold text-white mt-0.5">
+                  {m.passed} <span className="text-slate-500 font-normal">/ {m.started}</span>
+                </div>
+                <div className="text-[10px] text-emerald-400 truncate">сдали / начали</div>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
       )}
 
       <div className="grid lg:grid-cols-12 gap-6 items-start">
@@ -386,17 +462,44 @@ export function AdminTaEditor({ initialCourse }: AdminTaEditorProps) {
 
                     {/* Visual Answer-Key Markup Directly on the Chart */}
                     {activeTask.chart && (
-                      <div className="space-y-2">
+                      <div className="space-y-2.5">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <Badge variant="outline" className="text-[11px] text-emerald-300 border-emerald-500/40">
                             Разметка эталона прямо на графике ({TA_TASK_TYPE_LABELS[activeTask.type]})
                           </Badge>
-                          {pendingPoint && (
-                            <span className="text-xs text-amber-300 font-mono">
-                              Первая точка: ${pendingPoint.price.toFixed(2)} — кликните вторую
-                            </span>
-                          )}
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <input
+                              value={importTicker}
+                              onChange={(e) => setImportTicker(e.target.value.toUpperCase())}
+                              placeholder="QQQ"
+                              className="w-20 rounded-lg bg-slate-950 border border-slate-800 px-2 py-1 text-[11px] font-mono text-white uppercase"
+                            />
+                            <select
+                              value={importInterval}
+                              onChange={(e) => setImportInterval(e.target.value)}
+                              className="rounded-lg bg-slate-950 border border-slate-800 px-2 py-1 text-[11px] text-slate-200"
+                            >
+                              <option value="1d">1D</option>
+                              <option value="1h">1H</option>
+                            </select>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={importing}
+                              onClick={() => void handleImportCandles()}
+                              className="h-7 text-[11px] gap-1"
+                            >
+                              {importing ? <Loader2 className="h-3 w-3 animate-spin" /> : <DownloadCloud className="h-3 w-3" />}
+                              Загрузить свечи
+                            </Button>
+                          </div>
                         </div>
+                        {pendingPoint && (
+                          <span className="text-xs text-amber-300 font-mono block">
+                            Первая точка: ${pendingPoint.price.toFixed(2)} — кликните вторую
+                          </span>
+                        )}
                         <InteractiveTaChart
                           chart={activeTask.chart}
                           tool={chartTool}

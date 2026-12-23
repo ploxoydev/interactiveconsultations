@@ -16,9 +16,23 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'АЛЬФА | Инвестиционный навигатор',
-  description: 'Платформа для индивидуальных консультаций по инвестированию',
-  robots: { index: false, follow: false },
+  title: 'АЛЬФА | Инвестиционный навигатор — Курсы, Скринер, Опционы и Журнал',
+  description:
+    'Интерактивная платформа для обучения инвестициям и трейдингу: бесплатный курс по теханализу (8 модулей), живые графики TradingView, опционные цепочки Cboe, трекер портфеля и торговый журнал.',
+  openGraph: {
+    type: 'website',
+    locale: 'ru_RU',
+    siteName: 'АЛЬФА · Инвестиционный навигатор',
+    title: 'АЛЬФА | Инвестиционный навигатор',
+    description:
+      'Бесплатный практикум теханализа (8 модулей и тренажёр), живой скринер Yahoo Finance, TradingView, опционы и торговый журнал.',
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'АЛЬФА | Инвестиционный навигатор',
+    description:
+      'Бесплатный практикум теханализа, живые графики, опционные цепочки и трекер портфеля.',
+  },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

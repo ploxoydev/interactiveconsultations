@@ -139,12 +139,20 @@ export default async function ClientDetailPage({ params }: Props) {
             </p>
           </div>
         </div>
-        <Link
-          href={`/admin/journal?clientId=${encodeURIComponent(id)}`}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20 text-xs font-semibold transition-colors"
-        >
-          Торговый журнал клиента →
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link
+            href={`/admin/portfolio?clientId=${encodeURIComponent(id)}`}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-sky-500/40 bg-sky-500/10 text-sky-300 hover:bg-sky-500/20 text-xs font-semibold transition-colors"
+          >
+            Портфель клиента →
+          </Link>
+          <Link
+            href={`/admin/journal?clientId=${encodeURIComponent(id)}`}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20 text-xs font-semibold transition-colors"
+          >
+            Торговый журнал клиента →
+          </Link>
+        </div>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
