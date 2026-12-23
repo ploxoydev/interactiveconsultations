@@ -1,28 +1,34 @@
 'use client';
 
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useCallback, useState, useEffect } from 'react';
+import { useCallback, useState, useEffect, useRef } from 'react';
 import { BlockStepper } from './block-stepper';
 import { ClientSync } from '@/components/session/client-sync';
 import { SessionProvider } from '@/components/session/session-context';
-import type { RealtimeEvent, RealtimeEventType } from '@/types';
+import type { ModuleStatus, RealtimeEventType } from '@/types';
 import type { ModuleContent } from '@/types/blocks';
 
 interface ModuleViewProps {
   content: ModuleContent;
+  moduleId: string;
   moduleTitle: string;
   topicSlug: string;
   moduleSlug: string;
   nextModuleSlug?: string;
   prevModuleSlug?: string;
+  initialBlockIndex?: number;
+  initialStatus?: ModuleStatus;
 }
 
 export function ModuleView({
   content,
+  moduleId,
   moduleTitle,
   topicSlug,
   moduleSlug,
   nextModuleSlug,
+  initialBlockIndex = 0,
+  initialStatus = 'not_started',
 }: ModuleViewProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -47,9 +53,53 @@ export function ModuleView({
   }, [paramSession]);
 
   const [externalBlockIndex, setExternalBlockIndex] = useState<number | null>(null);
-  const [currentBlockIndex, setCurrentBlockIndex] = useState<number>(0);
-  const [currentBlockId, setCurrentBlockId] = useState<string>(content.blocks[0]?.id || '');
+  const [currentBlockIndex, setCurrentBlockIndex] = useState<number>(initialBlockIndex);
+  const [currentBlockId, setCurrentBlockId] = useState<string>(
+    content.blocks[initialBlockIndex]?.id || content.blocks[0]?.id || ''
+  );
   const [isLocked, setIsLocked] = useState<boolean>(false);
+  const isDoneRef = useRef<boolean>(initialStatus === 'done');
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const persistProgress = useCallback(
+    async (status: ModuleStatus, blockId: string | null) => {
+      try {
+        const res = await fetch('/api/modules/progress', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            module_id: moduleId,
+            status,
+            last_block_id: blockId,
+          }),
+        });
+        if (res.ok) {
+          if (status === 'done') isDoneRef.current = true;
+          window.dispatchEvent(
+            new CustomEvent('alpha:progress-updated', {
+              detail: { moduleId, status: isDoneRef.current ? 'done' : status },
+            })
+          );
+        }
+      } catch {
+        // ignore network errors silently
+      }
+    },
+    [moduleId]
+  );
+
+  // Mark module as in_progress on first visit
+  useEffect(() => {
+    isDoneRef.current = initialStatus === 'done';
+    if (initialStatus === 'not_started') {
+      const startBlockId =
+        content.blocks[initialBlockIndex]?.id || content.blocks[0]?.id || null;
+      void persistProgress('in_progress', startBlockId);
+    }
+    return () => {
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+    };
+  }, [moduleId, initialStatus, initialBlockIndex, content.blocks, persistProgress]);
 
   // Restore target block index when navigated across modules by host
   useEffect(() => {
@@ -82,12 +132,23 @@ export function ModuleView({
     [sessionId]
   );
 
-  const handleBlockChange = useCallback((blockIndex: number, blockId: string) => {
-    setCurrentBlockIndex(blockIndex);
-    setCurrentBlockId(blockId);
-  }, []);
+  const handleBlockChange = useCallback(
+    (blockIndex: number, blockId: string) => {
+      setCurrentBlockIndex(blockIndex);
+      setCurrentBlockId(blockId);
 
-  function handleComplete() {
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = setTimeout(() => {
+        void persistProgress(isDoneRef.current ? 'done' : 'in_progress', blockId);
+      }, 600);
+    },
+    [persistProgress]
+  );
+
+  async function handleComplete() {
+    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+    await persistProgress('done', currentBlockId || null);
+
     try {
       const stored = localStorage.getItem('alpha_completed_modules');
       const list: string[] = stored ? JSON.parse(stored) : [];
@@ -100,6 +161,7 @@ export function ModuleView({
     }
 
     const sessionParam = sessionId ? `?session=${sessionId}` : '';
+    router.refresh();
     if (nextModuleSlug) {
       router.push(`/app/${topicSlug}/${nextModuleSlug}${sessionParam}`);
     } else {
@@ -122,10 +184,12 @@ export function ModuleView({
     >
       <div className="min-h-[400px]">
         <BlockStepper
+          key={moduleId}
           blocks={content.blocks}
           moduleTitle={moduleTitle}
           topicSlug={topicSlug}
           moduleSlug={moduleSlug}
+          initialBlockIndex={initialBlockIndex}
           onBlockChange={handleBlockChange}
           onComplete={handleComplete}
           externalBlockIndex={externalBlockIndex ?? undefined}

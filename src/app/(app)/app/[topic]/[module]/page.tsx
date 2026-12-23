@@ -8,6 +8,8 @@ import { Button } from '@/components/ui/button';
 import { getModuleContent } from '@/content/registry';
 import { ModuleView } from '@/components/module/module-view';
 import { ClientProgressSidebar } from '@/components/layout/client-progress-sidebar';
+import { getMockProgressForUser } from '@/lib/progress/mock-progress';
+import type { ModuleStatus } from '@/types';
 
 interface Props {
   params: Promise<{ topic: string; module: string }>;
@@ -19,12 +21,18 @@ export default async function ModulePage({ params }: Props) {
 
   let topic: typeof MOCK_TOPICS[0] | null = null;
   let modules: typeof MOCK_MODULES = [];
+  let progressRows: { module_id: string; status: string; last_block_id: string | null }[] = [];
 
   if (IS_DEV_MOCK) {
     topic = MOCK_TOPICS.find((t) => t.slug === topicSlug) ?? null;
     if (topic) {
       modules = MOCK_MODULES.filter((m) => m.topic_id === topic!.id);
     }
+    progressRows = getMockProgressForUser(user.id).map((p) => ({
+      module_id: p.module_id,
+      status: p.status,
+      last_block_id: p.last_block_id,
+    }));
   } else {
     const supabase = await createServerClient();
 
@@ -36,12 +44,19 @@ export default async function ModulePage({ params }: Props) {
     topic = t as typeof MOCK_TOPICS[0] | null;
 
     if (topic) {
-      const { data: m } = await supabase
-        .from('modules')
-        .select('*')
-        .eq('topic_id', topic.id)
-        .order('order');
+      const [{ data: m }, { data: p }] = await Promise.all([
+        supabase
+          .from('modules')
+          .select('*')
+          .eq('topic_id', topic.id)
+          .order('order'),
+        supabase
+          .from('module_progress')
+          .select('module_id, status, last_block_id')
+          .eq('user_id', user.id),
+      ]);
       modules = (m ?? []) as typeof MOCK_MODULES;
+      progressRows = p ?? [];
     }
   }
 
@@ -55,8 +70,21 @@ export default async function ModulePage({ params }: Props) {
   const nextModule = modules[moduleIdx + 1] ?? null;
   const totalModules = modules.length;
 
+  // Build progress map for sidebar and current module resume
+  const progressByModuleId: Record<string, ModuleStatus> = {};
+  for (const row of progressRows) {
+    progressByModuleId[row.module_id] = row.status as ModuleStatus;
+  }
+  const currentProgress = progressRows.find((r) => r.module_id === currentModule.id);
+  const initialStatus: ModuleStatus = (currentProgress?.status as ModuleStatus) ?? 'not_started';
+
   // Load block content
   const content = await getModuleContent(topicSlug, moduleSlug);
+  const foundBlockIdx =
+    content && currentProgress?.last_block_id
+      ? content.blocks.findIndex((b) => b.id === currentProgress.last_block_id)
+      : -1;
+  const initialBlockIndex = foundBlockIdx >= 0 ? foundBlockIdx : 0;
 
   const progressPct = Math.round(((moduleIdx + 1) / totalModules) * 100);
 
@@ -67,6 +95,7 @@ export default async function ModulePage({ params }: Props) {
         modules={modules}
         currentModuleSlug={moduleSlug}
         topicSlug={topicSlug}
+        progressByModuleId={progressByModuleId}
       />
 
       {/* Right Column: Active Module Content */}
@@ -99,11 +128,14 @@ export default async function ModulePage({ params }: Props) {
         {content ? (
           <ModuleView
             content={content}
+            moduleId={currentModule.id}
             moduleTitle={currentModule.title}
             topicSlug={topicSlug}
             moduleSlug={moduleSlug}
             nextModuleSlug={nextModule?.slug}
             prevModuleSlug={prevModule?.slug}
+            initialBlockIndex={initialBlockIndex}
+            initialStatus={initialStatus}
           />
         ) : (
           <>

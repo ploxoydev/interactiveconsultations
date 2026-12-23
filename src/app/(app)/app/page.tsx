@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { createServerClient } from '@/lib/db/supabase-server';
 import { requireAuth, IS_DEV_MOCK, MOCK_TOPICS, MOCK_MODULES, MOCK_ENTITLEMENTS } from '@/lib/auth';
+import { getMockProgressForUser } from '@/lib/progress/mock-progress';
 import { TopicCard } from '@/components/layout/topic-card';
 import { Search, Briefcase, ArrowRight, TrendingUp, Clock, FileText, Sparkles } from 'lucide-react';
 
@@ -9,7 +10,7 @@ export default async function CabinetPage() {
 
   let topics: typeof MOCK_TOPICS = [];
   let entitlements: { topic_id: string; expires_at: string | null }[] = [];
-  let modules: { id: string; topic_id: string }[] = [];
+  let modules: { id: string; topic_id: string; slug: string }[] = [];
   let progress: { module_id: string; status: string }[] = [];
 
   if (IS_DEV_MOCK) {
@@ -20,8 +21,11 @@ export default async function CabinetPage() {
     } else {
       entitlements = MOCK_ENTITLEMENTS.filter((e) => e.user_id === user.id);
     }
-    modules = MOCK_MODULES.map((m) => ({ id: m.id, topic_id: m.topic_id }));
-    progress = [];
+    modules = MOCK_MODULES.map((m) => ({ id: m.id, topic_id: m.topic_id, slug: m.slug }));
+    progress = getMockProgressForUser(user.id).map((p) => ({
+      module_id: p.module_id,
+      status: p.status,
+    }));
   } else {
     const supabase = await createServerClient();
 
@@ -40,7 +44,7 @@ export default async function CabinetPage() {
 
     const { data: m } = await supabase
       .from('modules')
-      .select('id, topic_id');
+      .select('id, topic_id, slug');
     modules = m ?? [];
 
     const { data: p } = await supabase
@@ -72,7 +76,8 @@ export default async function CabinetPage() {
     const inProgress = progress.find(
       (p) => p.status === 'in_progress' && topicModules.some((m) => m.id === p.module_id)
     );
-    return inProgress?.module_id;
+    if (!inProgress) return undefined;
+    return topicModules.find((m) => m.id === inProgress.module_id)?.slug;
   }
 
   return (

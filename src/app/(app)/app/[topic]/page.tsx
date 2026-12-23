@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import { createServerClient } from '@/lib/db/supabase-server';
 import { requireAuth, IS_DEV_MOCK, MOCK_TOPICS, MOCK_MODULES } from '@/lib/auth';
+import { getMockProgressForUser } from '@/lib/progress/mock-progress';
 import { ModuleRoadmap } from '@/components/layout/module-roadmap';
 import { ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
@@ -22,7 +23,10 @@ export default async function TopicPage({ params }: Props) {
     if (topic) {
       modulesRaw = MOCK_MODULES.filter((m) => m.topic_id === topic!.id);
     }
-    progress = [];
+    progress = getMockProgressForUser(user.id).map((p) => ({
+      module_id: p.module_id,
+      status: p.status,
+    }));
   } else {
     const supabase = await createServerClient();
 

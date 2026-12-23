@@ -13,13 +13,14 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Clock, ChevronRight, Lock, BookOpen, ChevronDown, ChevronUp } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import type { Module } from '@/types';
+import type { Module, ModuleStatus } from '@/types';
 
 interface ClientProgressSidebarProps {
   modules: Module[];
   currentModuleSlug: string;
   topicSlug: string;
   isLocked?: boolean;
+  progressByModuleId?: Record<string, ModuleStatus>;
 }
 
 export function ClientProgressSidebar({
@@ -27,46 +28,57 @@ export function ClientProgressSidebar({
   currentModuleSlug,
   topicSlug,
   isLocked = false,
+  progressByModuleId = {},
 }: ClientProgressSidebarProps) {
   const searchParams = useSearchParams();
   const sessionId = searchParams.get('session');
 
-  // Completed modules stored in localStorage
-  const [completedSlugs, setCompletedSlugs] = useState<string[]>([]);
+  // Server-backed module progress map (updated immediately via custom event)
+  const [statusMap, setStatusMap] = useState<Record<string, ModuleStatus>>(progressByModuleId);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
 
   useEffect(() => {
-    try {
-      const stored = localStorage.getItem('alpha_completed_modules');
-      if (stored) {
-        setCompletedSlugs(JSON.parse(stored));
-      }
-    } catch {
-      // ignore
+    setStatusMap(progressByModuleId);
+  }, [progressByModuleId]);
+
+  useEffect(() => {
+    function handleProgressUpdated(e: Event) {
+      const detail = (e as CustomEvent<{ moduleId: string; status: ModuleStatus }>).detail;
+      if (!detail?.moduleId || !detail?.status) return;
+      setStatusMap((prev) => {
+        // Never downgrade a completed module visually
+        if (prev[detail.moduleId] === 'done' && detail.status === 'in_progress') {
+          return prev;
+        }
+        return { ...prev, [detail.moduleId]: detail.status };
+      });
     }
+
+    window.addEventListener('alpha:progress-updated', handleProgressUpdated);
+    return () => window.removeEventListener('alpha:progress-updated', handleProgressUpdated);
   }, []);
 
   const currentIdx = useMemo(() => {
     return modules.findIndex((m) => m.slug === currentModuleSlug);
   }, [modules, currentModuleSlug]);
 
-  // Determine state for each module
+  // Determine real state for each module from saved server progress
   const modulesWithState = useMemo(() => {
-    return modules.map((mod, idx) => {
-      const isExplicitDone = completedSlugs.includes(mod.slug);
-      // Modules prior to current module are considered done by progression
-      const isPast = currentIdx !== -1 && idx < currentIdx;
+    return modules.map((mod) => {
+      const status = statusMap[mod.id] ?? 'not_started';
+      const isDone = status === 'done';
+      const isInProgress = status === 'in_progress';
       const isCurrent = mod.slug === currentModuleSlug;
-      const isDone = isExplicitDone || isPast;
 
       return {
         ...mod,
         isDone,
+        isInProgress,
         isCurrent,
-        isUpcoming: !isDone && !isCurrent,
+        isUpcoming: !isDone && !isInProgress && !isCurrent,
       };
     });
-  }, [modules, completedSlugs, currentIdx, currentModuleSlug]);
+  }, [modules, statusMap, currentModuleSlug]);
 
   const completedCount = modulesWithState.filter((m) => m.isDone).length;
   const progressPct = Math.round((completedCount / (modules.length || 1)) * 100);
@@ -214,6 +226,12 @@ export function ClientProgressSidebar({
                     <span className="inline-flex items-center gap-1 text-[10px] font-medium text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20">
                       <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
                       Пройден
+                    </span>
+                  )}
+                  {!mod.isDone && mod.isInProgress && !mod.isCurrent && (
+                    <span className="inline-flex items-center gap-1 text-[10px] font-medium text-amber-300 bg-amber-500/10 px-2 py-0.5 rounded-full border border-amber-500/20">
+                      <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
+                      В процессе
                     </span>
                   )}
                   {mod.isCurrent && (

@@ -1,5 +1,7 @@
 import { createServerClient } from '@/lib/db/supabase-server';
-import { requireAdmin, IS_DEV_MOCK, MOCK_CLIENT, MOCK_ENTITLEMENTS } from '@/lib/auth';
+import { createAdminClient } from '@/lib/db/admin';
+import { requireAdmin, IS_DEV_MOCK, MOCK_CLIENT, MOCK_ENTITLEMENTS, MOCK_MODULES } from '@/lib/auth';
+import { getAllMockProgress } from '@/lib/progress/mock-progress';
 import {
   Table, TableHeader, TableBody, TableRow, TableHead, TableCell,
 } from '@/components/ui/table';
@@ -9,6 +11,8 @@ import { EntitlementActions } from '@/components/admin/entitlement-actions';
 import { formatRelativeTime } from '@/lib/utils';
 import { Avatar } from '@/components/ui/avatar';
 import Link from 'next/link';
+
+export const dynamic = 'force-dynamic';
 
 export default async function ClientsPage() {
   await requireAdmin();
@@ -20,11 +24,20 @@ export default async function ClientsPage() {
     last_seen_at: string | null;
     created_at: string;
     entitlements: { topic_id: string; expires_at: string | null }[];
+    doneCount: number;
+    inProgressCount: number;
   };
 
   let clients: ClientRow[] = [];
+  let totalModules = MOCK_MODULES.length;
 
   if (IS_DEV_MOCK) {
+    const allProg = getAllMockProgress();
+    const countFor = (userId: string) => ({
+      doneCount: allProg.filter((p) => p.user_id === userId && p.status === 'done').length,
+      inProgressCount: allProg.filter((p) => p.user_id === userId && p.status === 'in_progress').length,
+    });
+
     clients = [
       {
         id: MOCK_CLIENT.id,
@@ -35,6 +48,7 @@ export default async function ClientsPage() {
         entitlements: MOCK_ENTITLEMENTS
           .filter((e) => e.user_id === MOCK_CLIENT.id)
           .map((e) => ({ topic_id: e.topic_id, expires_at: e.expires_at })),
+        ...countFor(MOCK_CLIENT.id),
       },
       {
         id: 'mock-client-002',
@@ -43,21 +57,39 @@ export default async function ClientsPage() {
         last_seen_at: null,
         created_at: new Date().toISOString(),
         entitlements: [],
+        ...countFor('mock-client-002'),
       },
     ];
   } else {
-    const supabase = await createServerClient();
+    const db = process.env.SUPABASE_SERVICE_ROLE_KEY
+      ? createAdminClient()
+      : await createServerClient();
 
-    const [{ data: profilesData }, { data: entitlementsData }] = await Promise.all([
-      supabase
+    const [
+      { data: profilesData },
+      { data: entitlementsData },
+      { data: progressData },
+      { count: modulesCount },
+    ] = await Promise.all([
+      db
         .from('profiles')
         .select('id, email, full_name, last_seen_at, created_at')
         .eq('role', 'client')
         .order('created_at', { ascending: false }),
-      supabase
+      db
         .from('entitlements')
         .select('user_id, topic_id, expires_at'),
+      db
+        .from('module_progress')
+        .select('user_id, status'),
+      db
+        .from('modules')
+        .select('id', { count: 'exact', head: true }),
     ]);
+
+    if (typeof modulesCount === 'number' && modulesCount > 0) {
+      totalModules = modulesCount;
+    }
 
     const entMap = new Map<string, { topic_id: string; expires_at: string | null }[]>();
     for (const row of entitlementsData ?? []) {
@@ -66,11 +98,23 @@ export default async function ClientsPage() {
       entMap.set(row.user_id, list);
     }
 
-    clients = (profilesData ?? []).map((c) => ({
-      ...c,
-      full_name: c.full_name ?? '',
-      entitlements: entMap.get(c.id) ?? [],
-    }));
+    const progMap = new Map<string, { doneCount: number; inProgressCount: number }>();
+    for (const row of progressData ?? []) {
+      const cur = progMap.get(row.user_id) ?? { doneCount: 0, inProgressCount: 0 };
+      if (row.status === 'done') cur.doneCount += 1;
+      else if (row.status === 'in_progress') cur.inProgressCount += 1;
+      progMap.set(row.user_id, cur);
+    }
+
+    clients = (profilesData ?? []).map((c) => {
+      const counts = progMap.get(c.id) ?? { doneCount: 0, inProgressCount: 0 };
+      return {
+        ...c,
+        full_name: c.full_name ?? '',
+        entitlements: entMap.get(c.id) ?? [],
+        ...counts,
+      };
+    });
   }
 
   const topicLabels: Record<string, string> = {
@@ -102,6 +146,7 @@ export default async function ClientsPage() {
             <TableRow>
               <TableHead>Клиент</TableHead>
               <TableHead>Доступ к темам</TableHead>
+              <TableHead>Прогресс</TableHead>
               <TableHead>Последняя активность</TableHead>
               <TableHead>Управление доступом</TableHead>
             </TableRow>
@@ -111,6 +156,7 @@ export default async function ClientsPage() {
               const activeEntitlements = client.entitlements.filter(
                 (e) => !e.expires_at || new Date(e.expires_at) > new Date()
               );
+              const pct = totalModules > 0 ? Math.round((client.doneCount / totalModules) * 100) : 0;
 
               return (
                 <TableRow key={client.id}>
@@ -140,6 +186,22 @@ export default async function ClientsPage() {
                         ))
                       )}
                     </div>
+                  </TableCell>
+                  <TableCell>
+                    {client.doneCount === 0 && client.inProgressCount === 0 ? (
+                      <span className="text-xs text-slate-500">Не начал</span>
+                    ) : (
+                      <div className="space-y-1 min-w-[90px]">
+                        <div className="text-xs font-mono text-emerald-400">
+                          {client.doneCount}/{totalModules} ({pct}%)
+                        </div>
+                        {client.inProgressCount > 0 && (
+                          <div className="text-[10px] text-amber-400">
+                            В процессе: {client.inProgressCount}
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </TableCell>
                   <TableCell>
                     <span className="text-sm text-slate-400">
