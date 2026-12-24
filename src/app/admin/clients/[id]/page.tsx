@@ -141,6 +141,12 @@ export default async function ClientDetailPage({ params }: Props) {
         </div>
         <div className="flex flex-wrap gap-2">
           <Link
+            href={`/admin/sessions?clientId=${encodeURIComponent(id)}`}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-purple-500/40 bg-purple-500/10 text-purple-300 hover:bg-purple-500/20 text-xs font-semibold transition-colors"
+          >
+            Начать живую сессию →
+          </Link>
+          <Link
             href={`/admin/portfolio?clientId=${encodeURIComponent(id)}`}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-sky-500/40 bg-sky-500/10 text-sky-300 hover:bg-sky-500/20 text-xs font-semibold transition-colors"
           >
