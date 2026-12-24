@@ -7,28 +7,28 @@ import { cn } from '@/lib/utils';
 import { Loader2 } from 'lucide-react';
 
 const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950 disabled:pointer-events-none disabled:opacity-50',
+  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-medium transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0b0f14] disabled:pointer-events-none disabled:opacity-50',
   {
     variants: {
       variant: {
         default:
-          'bg-emerald-600 text-white shadow hover:bg-emerald-700 active:bg-emerald-800',
+          'bg-emerald-600 text-white hover:bg-emerald-500 active:bg-emerald-700',
         secondary:
-          'bg-slate-700 text-slate-100 hover:bg-slate-600 active:bg-slate-500',
+          'bg-[#171e27] text-slate-100 border border-[#323f50] hover:bg-[#232c38]',
         destructive:
-          'bg-rose-600 text-white hover:bg-rose-700 active:bg-rose-800',
+          'bg-rose-600 text-white hover:bg-rose-500 active:bg-rose-700',
         outline:
-          'border border-slate-600 bg-transparent text-slate-200 hover:bg-slate-800 hover:border-slate-500',
+          'border border-[#323f50] bg-transparent text-slate-200 hover:bg-[#171e27] hover:border-[#475569]',
         ghost:
-          'text-slate-200 hover:bg-slate-800 hover:text-white',
+          'text-slate-200 hover:bg-[#171e27] hover:text-white',
         link:
           'text-emerald-400 underline-offset-4 hover:underline hover:text-emerald-300 p-0 h-auto',
       },
       size: {
-        default: 'h-10 px-4 py-2',
+        default: 'h-9 px-4 py-2',
         sm: 'h-8 rounded-md px-3 text-xs',
-        lg: 'h-12 rounded-lg px-6 text-base',
-        icon: 'h-10 w-10',
+        lg: 'h-10 rounded-lg px-5 text-sm',
+        icon: 'h-9 w-9',
       },
     },
     defaultVariants: {

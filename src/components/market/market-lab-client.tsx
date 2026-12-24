@@ -17,6 +17,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { PageHeader } from '@/components/ui/page-header';
 import {
   LightweightCandlestickChart,
   type ChartPriceLevel,
@@ -331,78 +332,67 @@ export function MarketLabClient({ activeSessionId }: MarketLabClientProps) {
   const statusMeta = STATUS_BADGE[provenance?.dataStatus ?? quotesProvenance?.dataStatus ?? 'unknown'] ?? STATUS_BADGE.unknown;
 
   return (
-    <div className="space-y-6">
-      {/* Header & Provenance Banner */}
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <span className="text-xs font-bold uppercase tracking-wider text-emerald-400">
-            ALPHA INVEST · Interactive Market Lab
-          </span>
-          <h1 className="text-2xl lg:text-3xl font-bold text-slate-100 mt-1 flex items-center gap-2.5">
-            <CandlestickChart className="h-7 w-7 text-emerald-400" />
-            Аналитический терминал и графики
-          </h1>
-          <p className="text-sm text-slate-400 mt-1">
-            Интерактивные свечные графики Lightweight Charts (Apache-2.0), индикаторы SMA, уровни цены и прозрачность источника данных.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <select
-            value={refreshSeconds}
-            onChange={(e) => setRefreshSeconds(Number(e.target.value))}
-            aria-label="Интервал автообновления"
-            className="rounded-lg bg-slate-900 border border-slate-800 px-3 py-2 text-xs text-slate-200"
-          >
-            <option value={30}>Автообновление: 30 сек</option>
-            <option value={60}>Автообновление: 60 сек (по умолчанию)</option>
-            <option value={180}>Автообновление: 3 мин</option>
-            <option value={0}>Автообновление: Выкл</option>
-          </select>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => {
-              fetchQuotes(true);
-              fetchHistory(true);
-            }}
-            className="gap-1.5"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${loadingChart ? 'animate-spin' : ''}`} />
-            Обновить сейчас
-          </Button>
-          {activeSessionId && (
-            <Button size="sm" onClick={syncWithLiveSession} className="gap-1.5">
-              <Radio className="h-3.5 w-3.5" />
-              В живую сессию
+    <div className="space-y-4">
+      <PageHeader
+        breadcrumbs={[{ label: 'Кабинет', href: '/app' }, { label: 'Market Lab' }]}
+        title="Аналитический терминал и графики"
+        description="TradingView с инструментами рисования, свечные графики, индикаторы и сохранённые уровни."
+        className="pb-4"
+        actions={
+          <>
+            <select
+              value={refreshSeconds}
+              onChange={(e) => setRefreshSeconds(Number(e.target.value))}
+              aria-label="Интервал автообновления"
+              className="h-9 rounded-lg border border-[#232c38] bg-[#11161d] px-3 text-xs text-slate-200"
+            >
+              <option value={30}>Авто: 30 сек</option>
+              <option value={60}>Авто: 60 сек</option>
+              <option value={180}>Авто: 3 мин</option>
+              <option value={0}>Авто: Выкл</option>
+            </select>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                fetchQuotes(true);
+                fetchHistory(true);
+              }}
+              className="gap-1.5 h-9"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${loadingChart ? 'animate-spin' : ''}`} />
+              Обновить
             </Button>
-          )}
-        </div>
-      </div>
+            {activeSessionId && (
+              <Button size="sm" onClick={syncWithLiveSession} className="gap-1.5 h-9">
+                <Radio className="h-3.5 w-3.5" />
+                В сессию
+              </Button>
+            )}
+          </>
+        }
+      />
 
-      {/* Data Provenance Strip */}
-      <div className="p-3.5 rounded-xl bg-slate-900/80 border border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs">
+      {/* Compact Data Provenance Strip */}
+      <div className="px-3.5 py-2 rounded-lg bg-[#11161d] border border-[#232c38] flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex flex-wrap items-center gap-2.5">
           <Badge variant="outline" className={statusMeta.className}>
             {statusMeta.label}
           </Badge>
           {provenance?.isStaleFallback && (
-            <Badge variant="outline" className="bg-rose-500/15 text-rose-300 border-rose-500/40">
-              Кэш-резерв (источник недоступен)
-            </Badge>
+            <Badge variant="destructive">Кэш-резерв</Badge>
           )}
-          <span className="text-slate-300 font-medium">
-            Источник: {provenance?.provider ?? quotesProvenance?.provider ?? 'Yahoo Finance'}
+          <span className="text-[#b6c2d1]">
+            {provenance?.provider ?? quotesProvenance?.provider ?? 'Yahoo Finance'}
           </span>
           {(provenance?.retrievedAt || quotesProvenance?.retrievedAt) && (
-            <span className="text-slate-400 flex items-center gap-1">
-              <Clock className="h-3.5 w-3.5 text-slate-500" />
-              Получено: {new Date(provenance?.retrievedAt ?? quotesProvenance!.retrievedAt).toLocaleTimeString('ru-RU')}
-              {' · '}Возраст кэша: {provenance?.cacheAgeSeconds ?? quotesProvenance?.cacheAgeSeconds ?? 0}с
+            <span className="text-[#8494a7] inline-flex items-center gap-1 tabular-nums">
+              <Clock className="h-3.5 w-3.5" />
+              {new Date(provenance?.retrievedAt ?? quotesProvenance!.retrievedAt).toLocaleTimeString('ru-RU')}
             </span>
           )}
         </div>
-        <span className="text-[11px] text-slate-500 max-w-2xl">
+        <span className="text-xs text-[#8494a7] truncate max-w-md" title={provenance?.disclaimer ?? quotesProvenance?.disclaimer}>
           {provenance?.disclaimer ?? quotesProvenance?.disclaimer}
         </span>
       </div>

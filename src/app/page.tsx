@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { getUser } from '@/lib/auth';
 import { getTaCourse } from '@/lib/ta-course/store';
+import { ThemeToggle } from '@/components/theme/theme-toggle';
 
 export const dynamic = 'force-dynamic';
 
@@ -112,7 +113,8 @@ export default async function LandingPage() {
             <a href="#programs" className="hover:text-emerald-400 transition-colors">Программы</a>
           </nav>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2">
+            <ThemeToggle />
             {isAuthed ? (
               <Link
                 href="/app"

@@ -3,7 +3,7 @@ import { cn } from '@/lib/utils';
 
 const Table = React.forwardRef<HTMLTableElement, React.HTMLAttributes<HTMLTableElement>>(
   ({ className, ...props }, ref) => (
-    <div className="relative w-full overflow-auto">
+    <div className="relative w-full overflow-x-auto rounded-xl border border-[#232c38] bg-[#11161d]">
       <table ref={ref} className={cn('w-full caption-bottom text-sm', className)} {...props} />
     </div>
   )
@@ -12,7 +12,7 @@ Table.displayName = 'Table';
 
 const TableHeader = React.forwardRef<HTMLTableSectionElement, React.HTMLAttributes<HTMLTableSectionElement>>(
   ({ className, ...props }, ref) => (
-    <thead ref={ref} className={cn('[&_tr]:border-b [&_tr]:border-slate-800', className)} {...props} />
+    <thead ref={ref} className={cn('bg-[#0b0f14]/60 [&_tr]:border-b [&_tr]:border-[#232c38]', className)} {...props} />
   )
 );
 TableHeader.displayName = 'TableHeader';
@@ -29,7 +29,7 @@ const TableRow = React.forwardRef<HTMLTableRowElement, React.HTMLAttributes<HTML
     <tr
       ref={ref}
       className={cn(
-        'border-b border-slate-800 transition-colors hover:bg-slate-800/50 data-[state=selected]:bg-slate-800',
+        'border-b border-[#232c38] transition-colors hover:bg-[#171e27] data-[state=selected]:bg-[#171e27]',
         className
       )}
       {...props}
@@ -43,7 +43,7 @@ const TableHead = React.forwardRef<HTMLTableCellElement, React.ThHTMLAttributes<
     <th
       ref={ref}
       className={cn(
-        'h-12 px-4 text-left align-middle text-xs font-medium uppercase tracking-wider text-slate-400',
+        'h-10 px-4 text-left align-middle whitespace-nowrap text-xs font-medium text-[#8494a7]',
         className
       )}
       {...props}
@@ -54,7 +54,7 @@ TableHead.displayName = 'TableHead';
 
 const TableCell = React.forwardRef<HTMLTableCellElement, React.TdHTMLAttributes<HTMLTableCellElement>>(
   ({ className, ...props }, ref) => (
-    <td ref={ref} className={cn('px-4 py-3 align-middle text-slate-200', className)} {...props} />
+    <td ref={ref} className={cn('px-4 py-3 align-middle text-sm text-slate-100', className)} {...props} />
   )
 );
 TableCell.displayName = 'TableCell';

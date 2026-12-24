@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState, memo } from 'react';
 import { Maximize2, Minimize2 } from 'lucide-react';
+import { useTheme } from '@/components/theme/theme-provider';
 
 interface TradingViewAdvancedChartProps {
   symbol: string;
@@ -41,6 +42,8 @@ function TradingViewAdvancedChartInner({
 }: TradingViewAdvancedChartProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const { theme } = useTheme();
+  const isLight = theme === 'light';
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -74,11 +77,11 @@ function TradingViewAdvancedChartInner({
       symbol: mapSymbolToTv(symbol),
       interval: mapIntervalToTv(interval),
       timezone: 'Etc/UTC',
-      theme: 'dark',
+      theme: isLight ? 'light' : 'dark',
       style: '1',
       locale: 'ru',
-      backgroundColor: '#020617',
-      gridColor: 'rgba(30, 41, 59, 0.5)',
+      backgroundColor: isLight ? '#ffffff' : '#0b0f14',
+      gridColor: isLight ? 'rgba(203, 213, 225, 0.5)' : 'rgba(35, 44, 56, 0.6)',
       allow_symbol_change: true,
       hide_top_toolbar: false,
       hide_side_toolbar: false,
@@ -97,7 +100,7 @@ function TradingViewAdvancedChartInner({
     return () => {
       container.innerHTML = '';
     };
-  }, [symbol, interval, studies, height, isFullscreen]);
+  }, [symbol, interval, studies, height, isFullscreen, isLight]);
 
   const wrapperClass = isFullscreen
     ? 'fixed inset-0 z-50 bg-slate-950 p-3 flex flex-col'
