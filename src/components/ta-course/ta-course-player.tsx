@@ -14,6 +14,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { PageHeader } from '@/components/ui/page-header';
 import { InteractiveTaChart } from './interactive-chart';
 import { TaTaskRunner } from './task-runner';
 import type { TaCourseData } from '@/types/ta-course';
@@ -128,37 +129,24 @@ export function TaCoursePlayer({ course, initialProgress, isAdmin }: TaCoursePla
   };
 
   return (
-    <div className="space-y-6">
-      {/* Top Breadcrumb & Free Banner */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <Link
-            href="/app"
-            className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-slate-200 mb-2"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            Личный кабинет
-          </Link>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-2xl lg:text-3xl font-bold text-slate-100">{course.title}</h1>
-            <Badge className="bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
-              <Sparkles className="h-3 w-3 mr-1" />
-              Бесплатно для всех
-            </Badge>
-          </div>
-          <p className="text-sm text-slate-400 mt-1 max-w-3xl">{course.description}</p>
-        </div>
-
-        <div className="flex items-center gap-3 px-4 py-2.5 rounded-xl bg-slate-900 border border-slate-800">
-          <Trophy className="h-5 w-5 text-emerald-400" />
-          <div>
-            <div className="text-xs text-slate-400">Пройдено модулей</div>
-            <div className="text-sm font-mono font-bold text-white">
-              {overallStats.passedCount} / {overallStats.total} ({overallStats.pct}%)
+    <div className="space-y-5">
+      <PageHeader
+        breadcrumbs={[{ label: 'Кабинет', href: '/app' }, { label: 'Практикум технического анализа' }]}
+        title={course.title}
+        description={course.description}
+        className="pb-4"
+        actions={
+          <div className="flex items-center gap-3 px-3.5 py-2 rounded-lg bg-[#11161d] border border-[#232c38]">
+            <Trophy className="h-4 w-4 text-emerald-400 shrink-0" />
+            <div className="leading-tight">
+              <div className="text-xs text-[#8494a7]">Пройдено</div>
+              <div className="text-sm font-mono font-semibold text-slate-100 tabular-nums">
+                {overallStats.passedCount}/{overallStats.total} ({overallStats.pct}%)
+              </div>
             </div>
           </div>
-        </div>
-      </div>
+        }
+      />
 
       {/* Completion Certificate / Marketing CTA when all 8 modules are passed */}
       {overallStats.passedCount >= overallStats.total && overallStats.total > 0 && (

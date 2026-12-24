@@ -35,6 +35,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { TradingViewAdvancedChart } from '@/components/market/tradingview-advanced-chart';
+import { ThemeToggle } from '@/components/theme/theme-toggle';
 
 export type PreviewToolSlug =
   | 'screener'
@@ -173,6 +174,7 @@ export function ToolPreviewClient({ tool }: { tool: PreviewToolSlug }) {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <ThemeToggle />
             <Link
               href={loginHref}
               className="px-3 py-1.5 rounded-lg border border-slate-700 text-xs text-slate-200 hover:border-slate-500"

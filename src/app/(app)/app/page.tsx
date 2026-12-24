@@ -3,7 +3,11 @@ import { createServerClient } from '@/lib/db/supabase-server';
 import { requireAuth, IS_DEV_MOCK, MOCK_TOPICS, MOCK_MODULES, MOCK_ENTITLEMENTS } from '@/lib/auth';
 import { getMockProgressForUser } from '@/lib/progress/mock-progress';
 import { TopicCard } from '@/components/layout/topic-card';
-import { Search, Briefcase, ArrowRight, TrendingUp, Clock, FileText, Sparkles } from 'lucide-react';
+import { PageHeader } from '@/components/ui/page-header';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { EmptyState } from '@/components/ui/state-views';
+import { Search, Clock, ArrowRight, BookOpen } from 'lucide-react';
 
 export default async function CabinetPage() {
   const user = await requireAuth();
@@ -81,128 +85,118 @@ export default async function CabinetPage() {
   }
 
   return (
-    <div className="space-y-10">
-      {/* Welcome Banner */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl lg:text-3xl font-bold text-slate-100 tracking-tight">
-            Личный кабинет{user.full_name ? `, ${user.full_name.split(' ')[0]}` : ''}
-          </h1>
-          <p className="mt-1 text-sm text-slate-400">
-            Интерактивная финансовая станция: обучающие программы, фундаментальный скринер и симулятор портфеля во времени.
-          </p>
-        </div>
-        <Link
-          href="/app/workspace"
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600/20 border border-emerald-500/40 text-emerald-300 hover:bg-emerald-600/30 text-sm font-semibold transition-colors"
-        >
-          Рабочее пространство (Задания &amp; Сессии)
-          <ArrowRight className="h-4 w-4" />
-        </Link>
-      </div>
+    <div className="space-y-8">
+      <PageHeader
+        title={`Личный кабинет${user.full_name ? `, ${user.full_name.split(' ')[0]}` : ''}`}
+        description="Интерактивная финансовая станция: обучающие программы, фундаментальный скринер и симулятор портфеля во времени."
+        actions={
+          <Button asChild>
+            <Link href="/app/workspace">
+              Рабочее пространство (Задания &amp; Сессии)
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+          </Button>
+        }
+      />
 
-      {/* Interactive Investor Tools Banner */}
-      <div className="space-y-4">
-        <div className="flex items-center gap-2">
-          <Sparkles className="h-4 w-4 text-emerald-400" />
-          <h2 className="text-xs font-bold uppercase tracking-wider text-slate-300">
-            Практические инструменты инвестора
-          </h2>
-        </div>
+      {/* Interactive Investor Tools */}
+      <section className="space-y-4">
+        <h2 className="text-sm font-semibold text-[#b6c2d1]">
+          Практические инструменты инвестора
+        </h2>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          {/* Tool Card 1: Screener & Report Reader */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <Link
             href="/app/screener"
-            className="group relative p-6 rounded-2xl border border-slate-800 bg-gradient-to-br from-slate-900/90 via-slate-900/60 to-slate-950 hover:border-emerald-500/50 hover:shadow-xl hover:shadow-emerald-950/20 transition-all duration-300"
+            className="group flex flex-col justify-between rounded-xl border border-[#232c38] bg-[#11161d] p-5 transition-colors duration-150 hover:border-[#323f50] hover:bg-[#171e27]/60"
           >
-            <div className="flex items-start justify-between mb-4">
-              <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center group-hover:scale-105 transition-transform">
-                <Search className="h-5 w-5 text-emerald-400" />
+            <div>
+              <div className="flex items-start justify-between gap-3 mb-4">
+                <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#232c38] bg-[#171e27]">
+                  <Search className="h-4 w-4 text-[#b6c2d1]" />
+                </div>
+                <Badge variant="secondary">P/E, PEG &amp; 10-K</Badge>
               </div>
-              <span className="text-xs font-semibold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-0.5 rounded-full flex items-center gap-1">
-                P/E, PEG & 10-K
-              </span>
+
+              <h3 className="text-base font-semibold text-slate-100">
+                Скринер акций &amp; Практикум отчётов
+              </h3>
+              <p className="mt-1.5 text-sm text-[#b6c2d1] leading-relaxed">
+                Сравнивайте Apple, Nvidia, Microsoft по мультипликаторам P/E, PEG и долговой нагрузке. Учитесь читать формы 10-K (выручка, баланс, свободный денежный поток FCF).
+              </p>
             </div>
 
-            <h3 className="text-base font-bold text-white group-hover:text-emerald-300 transition-colors">
-              Скринер акций & Практикум отчётов
-            </h3>
-            <p className="text-xs text-slate-400 mt-2 leading-relaxed">
-              Сравнивайте Apple, Nvidia, Microsoft по мультипликаторам P/E, PEG и долговой нагрузке. Учитесь читать формы 10-K (выручка, баланс, свободный денежный поток FCF).
-            </p>
-
-            <div className="mt-4 flex items-center gap-1.5 text-xs font-semibold text-emerald-400 group-hover:translate-x-1 transition-transform">
+            <span className="mt-4 inline-flex items-center gap-1.5 text-sm font-medium text-slate-200 group-hover:text-white transition-colors">
               Открыть скринер и разбор отчётов
-              <ArrowRight className="h-3.5 w-3.5" />
-            </div>
+              <ArrowRight className="h-4 w-4 shrink-0 text-[#8494a7]" />
+            </span>
           </Link>
 
-          {/* Tool Card 2: Portfolio & Time Machine */}
           <Link
             href="/app/portfolio"
-            className="group relative p-6 rounded-2xl border border-slate-800 bg-gradient-to-br from-slate-900/90 via-slate-900/60 to-slate-950 hover:border-emerald-500/50 hover:shadow-xl hover:shadow-emerald-950/20 transition-all duration-300"
+            className="group flex flex-col justify-between rounded-xl border border-[#232c38] bg-[#11161d] p-5 transition-colors duration-150 hover:border-[#323f50] hover:bg-[#171e27]/60"
           >
-            <div className="flex items-start justify-between mb-4">
-              <div className="w-10 h-10 rounded-xl bg-blue-500/10 border border-blue-500/30 flex items-center justify-center group-hover:scale-105 transition-transform">
-                <Clock className="h-5 w-5 text-blue-400" />
+            <div>
+              <div className="flex items-start justify-between gap-3 mb-4">
+                <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#232c38] bg-[#171e27]">
+                  <Clock className="h-4 w-4 text-[#b6c2d1]" />
+                </div>
+                <Badge variant="secondary">Горизонт 1–20+ лет</Badge>
               </div>
-              <span className="text-xs font-semibold text-blue-400 bg-blue-500/10 border border-blue-500/20 px-2.5 py-0.5 rounded-full flex items-center gap-1">
-                Горизонт 1–20+ лет
-              </span>
+
+              <h3 className="text-base font-semibold text-slate-100">
+                Мой портфель &amp; Машина времени
+              </h3>
+              <p className="mt-1.5 text-sm text-[#b6c2d1] leading-relaxed">
+                Соберите свой инвестиционный портфель и проматывайте время слайдером вперёд: смотрите прирост сложного процента, пассивный дивидендный доход и защиту от инфляции.
+              </p>
             </div>
 
-            <h3 className="text-base font-bold text-white group-hover:text-blue-300 transition-colors">
-              Мой портфель & Машина времени
-            </h3>
-            <p className="text-xs text-slate-400 mt-2 leading-relaxed">
-              Соберите свой инвестиционный портфель и проматывайте время слайдером вперёд: смотрите прирост сложного процента, пассивный дивидендный доход и защиту от инфляции.
-            </p>
-
-            <div className="mt-4 flex items-center gap-1.5 text-xs font-semibold text-blue-400 group-hover:translate-x-1 transition-transform">
+            <span className="mt-4 inline-flex items-center gap-1.5 text-sm font-medium text-slate-200 group-hover:text-white transition-colors">
               Запустить симулятор портфеля
-              <ArrowRight className="h-3.5 w-3.5" />
-            </div>
+              <ArrowRight className="h-4 w-4 shrink-0 text-[#8494a7]" />
+            </span>
           </Link>
         </div>
-      </div>
+      </section>
 
       {/* Courses & Topics Section */}
-      <div className="space-y-4">
-        <h2 className="text-xs font-bold uppercase tracking-wider text-slate-300">
+      <section className="space-y-4">
+        <h2 className="text-sm font-semibold text-[#b6c2d1]">
           Обучающие программы и темы консультаций
         </h2>
 
         {/* Open Free Course Card (accessible to ALL users) */}
         <Link
           href="/app/tehanaliz"
-          className="group block p-6 rounded-2xl border border-emerald-500/40 bg-gradient-to-br from-emerald-950/35 via-slate-900/90 to-slate-950 hover:border-emerald-400/70 transition-all shadow-lg"
+          className="group block rounded-xl border border-emerald-500/30 bg-[#11161d] p-6 transition-colors duration-150 hover:border-emerald-500/60 hover:bg-[#171e27]/60"
         >
-          <div className="flex flex-wrap items-center justify-between gap-3 mb-2">
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-emerald-300 bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-0.5 rounded-full">
-              <Sparkles className="h-3 w-3" />
-              Бесплатно · Открыто для всех
-            </span>
-            <span className="text-xs font-mono text-slate-400">
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+            <Badge variant="default">Бесплатно · Открыто для всех</Badge>
+            <span className="text-xs font-mono tabular-nums text-[#8494a7]">
               8 модулей · 10 кейсов в тренажёре
             </span>
           </div>
-          <h3 className="text-lg font-bold text-white group-hover:text-emerald-300 transition-colors">
+          <h3 className="text-lg font-semibold text-slate-100">
             Практикум технического анализа
           </h3>
-          <p className="text-xs text-slate-400 mt-1.5 max-w-3xl leading-relaxed">
+          <p className="mt-1.5 text-sm text-[#b6c2d1] max-w-3xl leading-relaxed">
             Короткая теория → пример на графике → интерактивное задание → разбор. Свечи, тренд, уровни поддержки/сопротивления, ложные пробои, фигуры, индикаторы, Фибоначчи, риск-менеджмент и итоговый тренажёр из 10 графиков.
           </p>
-          <div className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-400 group-hover:translate-x-1 transition-transform">
+          <span className="mt-4 inline-flex items-center gap-1.5 text-sm font-medium text-emerald-400 group-hover:text-emerald-300 transition-colors">
             Открыть бесплатный курс
-            <ArrowRight className="h-3.5 w-3.5" />
-          </div>
+            <ArrowRight className="h-4 w-4 shrink-0" />
+          </span>
         </Link>
 
         {!topics?.length ? (
-          <p className="text-slate-500">Темы ещё не добавлены.</p>
+          <EmptyState
+            icon={BookOpen}
+            title="Темы ещё не добавлены"
+            description="Когда консультант опубликует обучающие программы, они появятся здесь."
+          />
         ) : (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-2">
+          <div className="grid gap-4 md:grid-cols-2">
             {topics.map((topic) => (
               <TopicCard
                 key={topic.id}
@@ -214,7 +208,7 @@ export default async function CabinetPage() {
             ))}
           </div>
         )}
-      </div>
+      </section>
     </div>
   );
 }
