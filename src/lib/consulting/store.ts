@@ -7,6 +7,7 @@
 import fs from 'fs';
 import path from 'path';
 import { createServerClient } from '@/lib/db/supabase-server';
+import { createAdminClient } from '@/lib/db/admin';
 import { IS_DEV_MOCK, MOCK_ADMIN, MOCK_CLIENT } from '@/lib/dev-mock';
 import type {
   AdminNote,
@@ -435,7 +436,9 @@ export async function submitAssignment(params: {
   }
 
   const supabase = await createServerClient();
-  const { data: existing } = await supabase
+  const db = process.env.SUPABASE_SERVICE_ROLE_KEY ? createAdminClient() : supabase;
+
+  const { data: existing } = await db
     .from('assignments')
     .select('id, client_id')
     .eq('id', params.assignmentId)
@@ -443,7 +446,7 @@ export async function submitAssignment(params: {
 
   if (!existing || existing.client_id !== params.clientId) return null;
 
-  const { data: sub, error: subErr } = await supabase
+  const { data: sub, error: subErr } = await db
     .from('submissions')
     .insert({
       assignment_id: params.assignmentId,
@@ -457,7 +460,9 @@ export async function submitAssignment(params: {
 
   if (subErr) throw new Error(subErr.message);
 
-  const { data: updatedAsg, error: asgErr } = await supabase
+  // Use service role (after verifying ownership above) because RLS restricts
+  // direct client UPDATE on assignments.
+  const { data: updatedAsg, error: asgErr } = await db
     .from('assignments')
     .update({ status: 'submitted', updated_at: now })
     .eq('id', params.assignmentId)
