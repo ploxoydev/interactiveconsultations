@@ -36,7 +36,7 @@ import {
 const PRESET_TICKERS = ['QQQ', 'SPY', 'NVDA', 'AAPL', 'MSFT', 'TSLA', 'META'];
 
 const SOURCE_BADGE: Record<QuoteSourceLabel, { label: string; className: string }> = {
-  market_quote: { label: 'Котировка Yahoo', className: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40' },
+  market_quote: { label: 'Котировка Cboe', className: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40' },
   manual: { label: 'Введено вручную', className: 'bg-blue-500/15 text-blue-300 border-blue-500/40' },
   theoretical: { label: 'Модель BS', className: 'bg-purple-500/15 text-purple-300 border-purple-500/40' },
 };
@@ -47,7 +47,54 @@ interface ChainOptionRow {
   mid: number;
   bid: number;
   ask: number;
+  lastPrice?: number;
   iv: number | null;
+}
+
+interface ChainPayload {
+  available: boolean;
+  underlyingPrice?: number;
+  expirationDate?: string | null;
+  expirationTimestamp?: number;
+  expirationDates?: { timestamp: number; date: string; dte: number }[];
+  dte?: number;
+  calls?: ChainOptionRow[];
+  puts?: ChainOptionRow[];
+  reason?: string;
+  provenance?: { provider?: string; dataStatus?: string; retrievedAt?: string };
+}
+
+function findClosestContract(rows: ChainOptionRow[] | undefined, targetStrike: number): ChainOptionRow | null {
+  if (!rows || rows.length === 0) return null;
+  let best = rows[0];
+  let bestDiff = Math.abs(best.strike - targetStrike);
+  for (const r of rows) {
+    const diff = Math.abs(r.strike - targetStrike);
+    if (diff < bestDiff) {
+      bestDiff = diff;
+      best = r;
+    }
+  }
+  return best;
+}
+
+function matchLegWithChain(leg: StrategyLeg, chain: ChainPayload | null | undefined): StrategyLeg {
+  if (!chain?.available || leg.instrument === 'stock') return leg;
+  const rows = leg.instrument === 'call' ? chain.calls : chain.puts;
+  const match = findClosestContract(rows, leg.strike);
+  if (!match) return leg;
+
+  const prem = match.mid > 0 ? match.mid : (match.lastPrice ?? 0);
+  if (prem <= 0) return leg;
+
+  return {
+    ...leg,
+    strike: match.strike,
+    dte: typeof chain.dte === 'number' && chain.dte >= 0 ? chain.dte : leg.dte,
+    iv: typeof match.iv === 'number' && match.iv > 0 ? match.iv : leg.iv,
+    premium: Number(prem.toFixed(2)),
+    source: 'market_quote',
+  };
 }
 
 export function OptionsPlaygroundClient() {
@@ -70,17 +117,7 @@ export function OptionsPlaygroundClient() {
   // Yahoo options chain
   const [loadingMarket, setLoadingMarket] = useState(false);
   const [selectedExpTs, setSelectedExpTs] = useState<number | null>(null);
-  const [chainInfo, setChainInfo] = useState<{
-    available: boolean;
-    expirationDate?: string | null;
-    expirationTimestamp?: number;
-    expirationDates?: { timestamp: number; date: string; dte: number }[];
-    dte?: number;
-    calls?: ChainOptionRow[];
-    puts?: ChainOptionRow[];
-    reason?: string;
-    provenance?: { provider?: string; dataStatus?: string; retrievedAt?: string };
-  } | null>(null);
+  const [chainInfo, setChainInfo] = useState<ChainPayload | null>(null);
 
   const loadUnderlyingAndChain = async (targetSym: string, expTs?: number | null) => {
     setLoadingMarket(true);
@@ -92,30 +129,51 @@ export function OptionsPlaygroundClient() {
         expTs ? Promise.resolve(null) : fetch(`/api/market?symbols=${encodeURIComponent(targetSym)}`),
         fetch(chainUrl),
       ]);
+
+      let nextSpot = spotInput;
+      let builtPresetLegs: StrategyLeg[] | null = null;
+
       if (mktRes && mktRes.ok) {
         const mktData = await mktRes.json();
         const q = mktData.quotes?.[targetSym];
         if (q?.price > 0) {
-          const rounded = Number(q.price.toFixed(2));
-          setSpotPrice(rounded);
-          setSpotInput(rounded);
+          nextSpot = Number(q.price.toFixed(2));
+          setSpotPrice(nextSpot);
+          setSpotInput(nextSpot);
           setSpotSource(q.dataStatus === 'delayed' ? 'delayed' : 'demo');
           const preset = STRATEGY_PRESETS.find((p) => p.id === presetId)!;
-          setLegs(preset.buildLegs(rounded));
+          builtPresetLegs = preset.buildLegs(nextSpot);
         }
       }
+
       if (chainRes.ok) {
-        const cd = await chainRes.json();
+        const cd: ChainPayload = await chainRes.json();
         setChainInfo(cd);
         if (cd.expirationTimestamp) {
           setSelectedExpTs(cd.expirationTimestamp);
         }
-        if (cd.underlyingPrice > 0 && !expTs) {
-          const rounded = Number(cd.underlyingPrice.toFixed(2));
-          setSpotPrice(rounded);
-          setSpotInput(rounded);
+        if (cd.underlyingPrice && cd.underlyingPrice > 0 && !expTs) {
+          nextSpot = Number(cd.underlyingPrice.toFixed(2));
+          setSpotPrice(nextSpot);
+          setSpotInput(nextSpot);
           setSpotSource('delayed');
+          if (!builtPresetLegs) {
+            const preset = STRATEGY_PRESETS.find((p) => p.id === presetId)!;
+            builtPresetLegs = preset.buildLegs(nextSpot);
+          }
         }
+
+        if (cd.available) {
+          if (builtPresetLegs) {
+            setLegs(builtPresetLegs.map((l) => matchLegWithChain(l, cd)));
+          } else {
+            setLegs((prev) => prev.map((l) => matchLegWithChain(l, cd)));
+          }
+        } else if (builtPresetLegs) {
+          setLegs(builtPresetLegs);
+        }
+      } else if (builtPresetLegs) {
+        setLegs(builtPresetLegs);
       }
     } catch {
       // keep manual setup
@@ -133,10 +191,21 @@ export function OptionsPlaygroundClient() {
     setPresetId(nextId);
     const preset = STRATEGY_PRESETS.find((p) => p.id === nextId);
     if (preset) {
-      setLegs(preset.buildLegs(baseSpot));
+      const built = preset.buildLegs(baseSpot);
+      setLegs(chainInfo?.available ? built.map((l) => matchLegWithChain(l, chainInfo)) : built);
       setDaysForward(0);
       setIvShiftPct(0);
     }
+  }
+
+  function syncAllLegsFromChain() {
+    if (!chainInfo?.available) return;
+    setLegs((prev) => prev.map((leg) => matchLegWithChain(leg, chainInfo)));
+  }
+
+  function syncSingleLegFromChain(id: string) {
+    if (!chainInfo?.available) return;
+    setLegs((prev) => prev.map((leg) => (leg.id === id ? matchLegWithChain(leg, chainInfo) : leg)));
   }
 
   function updateLeg(id: string, patch: Partial<StrategyLeg>) {
@@ -565,12 +634,25 @@ export function OptionsPlaygroundClient() {
 
       {/* Multi-Leg Editor Table */}
       <Card>
-        <CardHeader className="flex flex-row items-center justify-between gap-4">
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
           <CardTitle className="text-base">Конструктор контрактов («ноги» стратегии)</CardTitle>
-          <Button size="sm" variant="outline" onClick={addCustomLeg} className="gap-1.5">
-            <Plus className="h-3.5 w-3.5" />
-            Добавить ногу
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            {chainInfo?.available && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={syncAllLegsFromChain}
+                className="gap-1.5 border-emerald-500/40 text-emerald-400 hover:bg-emerald-500/10"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                Подтянуть премии из Cboe
+              </Button>
+            )}
+            <Button size="sm" variant="outline" onClick={addCustomLeg} className="gap-1.5">
+              <Plus className="h-3.5 w-3.5" />
+              Добавить ногу
+            </Button>
+          </div>
         </CardHeader>
         <CardContent>
           <div className="overflow-x-auto">
@@ -674,10 +756,21 @@ export function OptionsPlaygroundClient() {
                     </td>
                     <td className="py-2 pr-3">
                       <Badge variant="outline" className={SOURCE_BADGE[leg.source].className}>
-                        {SOURCE_BADGE[leg.source].label}
+                        {leg.source === 'market_quote' && chainInfo?.provenance?.provider?.includes('Yahoo')
+                          ? 'Котировка Yahoo'
+                          : SOURCE_BADGE[leg.source].label}
                       </Badge>
                     </td>
                     <td className="py-2 text-right space-x-1.5 whitespace-nowrap">
+                      {leg.instrument !== 'stock' && chainInfo?.available && (
+                        <button
+                          onClick={() => syncSingleLegFromChain(leg.id)}
+                          title="Подтянуть реальную премию (Mid) и IV из Cboe"
+                          className="px-2 py-1 rounded bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25 border border-emerald-500/30"
+                        >
+                          Cboe
+                        </button>
+                      )}
                       {leg.instrument !== 'stock' && (
                         <button
                           onClick={() => recalculateLegBs(leg.id)}

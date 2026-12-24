@@ -47,7 +47,8 @@ const CBOE_UA =
 function pickAroundSpot(list: MappedOptionLeg[], spot: number): MappedOptionLeg[] {
   const near = list.filter((c) => spot <= 0 || (c.strike >= spot * 0.85 && c.strike <= spot * 1.15));
   const source = (near.length > 0 ? near : list).sort((a, b) => a.strike - b.strike);
-  if (spot <= 0 || source.length <= 24) return source.slice(0, 24);
+  const maxCount = 80;
+  if (spot <= 0 || source.length <= maxCount) return source.slice(0, maxCount);
 
   let closestIdx = 0;
   let minDiff = Infinity;
@@ -58,8 +59,9 @@ function pickAroundSpot(list: MappedOptionLeg[], spot: number): MappedOptionLeg[
       closestIdx = idx;
     }
   });
-  const start = Math.max(0, closestIdx - 12);
-  return source.slice(start, start + 24);
+  const half = Math.floor(maxCount / 2);
+  const start = Math.max(0, closestIdx - half);
+  return source.slice(start, start + maxCount);
 }
 
 async function fetchFromCboe(symbol: string, requestedDate: number | null) {
